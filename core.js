@@ -89,6 +89,8 @@
       auto: typeof prog.auto === 'boolean' ? prog.auto : null,
       farm: num(prog.farm) !== null ? prog.farm : (typeof prog.farm === 'boolean' ? Number(prog.farm) : null),
       play: num(s.play),
+      // médias que o próprio jogo grava, por segundo e só das batalhas (sem vendas nem baús)
+      goldRate: isObj(s.stats) ? num(s.stats.goldRate) : null,
       heroes,
       party: arr(s.party).filter((id) => id !== null && id !== undefined),
       itemCount: Array.isArray(s.items) ? s.items.length : null,

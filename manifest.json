@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Companheiro para Valor Idle",
-  "version": "0.3.0",
-  "description": "Companheiro não oficial e somente leitura para Valor Idle: kits de itens, onde farmar, mercado em ouro, metas e avisos.",
+  "version": "0.5.0",
+  "description": "Companheiro não oficial para Valor Idle: kits de itens e habilidades (troca automática opcional), farm, mercado em ouro e metas.",
   "permissions": ["storage", "notifications"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     {
       "matches": ["https://valoridle.com.br/*"],
-      "js": ["data.js", "core.js", "gear.js", "dom.js", "views.js", "guide.js", "content.js"],
+      "js": ["data.js", "core.js", "builds.js", "gear.js", "dom.js", "views.js", "guide.js", "content.js"],
       "run_at": "document_idle",
       "all_frames": false
     }

@@ -428,6 +428,17 @@ test('guia: troca entre dois heróis, item sumido, fixado, voltar e validade', (
   const later = JSON.parse(JSON.stringify(save));
   equipRule(later, 1, 20);
   assert.equal(G.syncPlan(G.planForward(p), later).plan.steps[0].st, 'done');
+  // "Equipar" no jogo marca o passo certo; o save gravado depois mostra o que faltou
+  p = G.planEquipped(plan, plan.steps[1], NOW);
+  assert.deepEqual([p.i, p.steps[0].st, p.steps[1].st], [0, '', 'manual']);
+  assert.equal(G.planEquipped(plan, { hero: 999, item: 999 }, NOW), plan);
+  p = plan;
+  for (let k = 0; k < plan.steps.length; k++) p = G.planForward(p, NOW);
+  assert.equal(p.i, plan.steps.length);
+  assert.equal(G.planMissing(p, NOW - 5000).length, 0);
+  assert.equal(G.planMissing(p, NOW + 5000).length, plan.steps.length);
+  const again = G.planRedo(p, NOW + 5000);
+  assert.deepEqual([again.i, again.steps.every((x) => x.st === '')], [0, true]);
   // validade
   assert.equal(G.planProblem(plan, 'k', save, NOW + 1000), null);
   assert.match(G.planProblem(plan, 'outra', save, NOW), /conta/);
@@ -454,4 +465,34 @@ test('farm de ouro: inclui chefes mais fáceis (caso real: poder 108,9K, máxima
   assert.ok(list.length <= 6 && list.every((x) => x.s <= 349));
   // XP continua perto da frente
   assert.ok(G.testCandidates({}, 'xp', 349, 347, 108900).every((x) => x.s >= 300));
+});
+
+// ---------- habilidades ----------
+const B = require('../builds.js');
+const best = (goal, a) => B.pairs[B[goal][a].indexOf(Math.max(...B[goal][a]))];
+test('habilidades: tabela completa para os 16 heróis', () => {
+  assert.equal(B.pairs.length, 10);
+  assert.equal(B.names.length, 16);
+  assert.ok(B.names.every((x) => x.length === 5 && x.every((y) => y[0] && y[1])));
+  for (const g of ['adv', 'farm']) assert.ok(B[g].length === 16 && B[g].every((x) => x.length === 10 && x.every(Number.isFinite)));
+});
+test('habilidades: troca só o que falta, mantém empate e entra no guia', () => {
+  for (let a = 0; a < 16; a++) for (const goal of ['adv', 'farm']) for (const p of B.pairs) for (const ab of [p, [p[1], p[0]]]) {
+    const plan = G.abilityPlan({ heroes: [{ id: 1, a, ab }] }, 1, goal);
+    const end = ab.slice();
+    for (const c of plan.changes) end[c.s] = c.i;
+    assert.deepEqual(end.slice().sort(), plan.want.slice().sort());
+    const gain = Math.max(...B[goal][a]) - B[goal][a][B.pairs.indexOf(p)];
+    assert.deepEqual(plan.want.slice().sort(), gain < B.minGain ? p : best(goal, a));
+  }
+  assert.equal(G.abilityPlan({ heroes: [{ id: 1, a: 0 }] }, 1, 'adv'), null);
+  assert.equal(G.abilityPlan({ heroes: [{ id: 1, a: 99, ab: [0, 1] }] }, 1, 'adv'), null);
+  const a = B.adv.findIndex((x) => Math.max(...x) - x[0] >= B.minGain);
+  const save = { party: [1], items: [], heroes: [{ id: 1, a, r: 3, lv: 10, b: [1, 1, 1, 1, 1, 1], eq: {}, ab: [0, 1] }] };
+  const plan = G.makePlan({ heroes: [{ id: 1, name: 'X', gainPct: 0, changes: [] }] }, save, { key: 'k', t: 1, goal: 'adv' });
+  assert.ok(plan.steps.length >= 1 && plan.steps.every((x) => x.ab !== undefined));
+  assert.equal(G.syncPlan(plan, save).plan.steps[0].st, '');
+  save.heroes[0].ab = best('adv', a);
+  assert.ok(G.syncPlan(plan, save).plan.steps.every((x) => x.st === 'done'));
+  assert.equal(G.makePlan({ heroes: [{ id: 1, name: 'X', gainPct: 0, changes: [] }] }, save, { key: 'k', t: 1 }).steps.length, 0);
 });

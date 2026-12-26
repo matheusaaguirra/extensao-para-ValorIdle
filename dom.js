@@ -65,7 +65,7 @@ h4{font-size:15px;margin-bottom:4px}
 .grid.stats{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
 .grid.tests .big{font-size:23px}
 .box>.btn,p>.btn{margin-top:10px}
-.box>.btn{margin-bottom:4px}
+.box>.btn{margin-bottom:4px;margin-right:10px}
 .box>.grid{margin-top:10px}
 form .line+.line{margin-top:10px}
 .grid.wide{grid-template-columns:repeat(auto-fill,minmax(330px,1fr))}
@@ -120,9 +120,9 @@ svg text{fill:#bcc1dc;font-size:12px}
 .guide .what{font-size:16px;font-weight:700}
 .guide .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .guide .acts .btn{padding:6px 10px;font-size:13.5px}
-.guide .hint{margin-top:6px;color:#ffe6ad}
+.guide .hint{margin-top:6px;color:#ff9beb;font-weight:600}
 .toast{display:flex;gap:10px;align-items:flex-start}
-.mark{position:fixed;z-index:2147482999;border:4px solid #ffd25a;pointer-events:none}
+.mark{position:fixed;z-index:2147482999;border:4px solid #ff2bd6;box-shadow:0 0 0 3px #000;pointer-events:none}
 @media (max-width:720px){
 .win{width:100vw;height:100vh;height:100dvh;border-width:0}
 header{padding:8px 12px 4px;gap:8px}

@@ -66,6 +66,9 @@
       return list.slice(0, 4);
     }
 
+    // ouro das batalhas por hora, pela média que o jogo grava; null se o save ainda não tem
+    const farmGold = () => (S.snap.goldRate > 0 ? S.snap.goldRate * 3600 : null);
+
     function inicio(el) {
       const adv = h('div', {}), stats = h('div', {}), team = h('div', {}), extra = h('div', {}), today = h('div', {});
       el.append(adv, stats, team, extra, today);
@@ -79,11 +82,12 @@
               : h('p', { text: k ? 'Tudo em dia.' : 'Conferindo seus itens…' })));
           const chests = VC.CHEST_KEYS.map((c) => snap.chests[c] || 0);
           const power = teamPowerNow();
-          fill(stats, JSON.stringify([power, snap.gold, rt.ready, rt.xpPerHour, rt.goldPerHour, chests, snap.cur, snap.max]), () => h('div', { class: 'grid stats' },
+          fill(stats, JSON.stringify([power, snap.gold, rt.ready, rt.xpPerHour, rt.goldPerHour, snap.goldRate, chests, snap.cur, snap.max]), () => h('div', { class: 'grid stats' },
             stat('Poder da equipe', VC.fmtNum(power), `soma dos ${snap.party.length} heróis`),
             stat('Ouro', VC.fmtNum(snap.gold), 'na sua conta agora'),
             stat('XP por hora', rate(rt, rt.xpPerHour), rt.ready ? 'por herói da equipe, na última hora' : 'coletando dados (precisa de 5 min)'),
-            stat('Ouro por hora', rate(rt, rt.goldPerHour), rt.ready ? 'entradas na última hora, com vendas' : 'coletando dados (precisa de 5 min)'),
+            stat('Ouro farmado por hora', farmGold() === null ? '—' : VC.fmtNum(farmGold()),
+              (farmGold() === null ? 'o jogo ainda não mediu; deixe batalhando 1 minuto' : 'só das batalhas, sem vendas') + (rt.ready ? ` · com vendas e baús: ${rate(rt, rt.goldPerHour)}` : ''), 'good'),
             stat('Baús guardados', String(chests.reduce((a, b) => a + b, 0)), VC.CHEST_KEYS.map((c, i) => `${chests[i]} ${c}`).join(' · ')),
             stat('Fase atual', stageShort(snap.cur), `máxima: ${stageShort(snap.max)}`)));
           const m = VCG.model(S.raw);
@@ -137,7 +141,7 @@
     }
 
     // ---------- Kits ----------
-    const MODES = [['power', 'Mais poder', 'o conjunto mais forte para lutar'], ['gold', 'Mais ouro', 'bônus de ouro primeiro, depois poder'], ['xp', 'Mais XP', 'bônus de EXP primeiro, depois poder']];
+    const MODES = [['power', 'Avançar de fase', 'itens com mais poder e habilidades para vencer fases difíceis'], ['gold', 'Farmar ouro', 'itens com bônus de ouro e habilidades para limpar rápido'], ['xp', 'Farmar XP', 'itens com bônus de EXP e habilidades para limpar rápido']];
     function kits(el) {
       const top = h('div', {}), list = h('div', { class: 'stack' });
       el.append(top, list);
@@ -147,24 +151,53 @@
           S.setUi('kitMode', v);
         } }, h('b', { text: t }), h('small', { text: d })))),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!S.ui.useOthers, onchange: (e) => S.setUi('useOthers', e.target.checked) }),
-          'Usar também itens de heróis que estão fora da equipe'));
+          'Usar também itens de heróis que estão fora da equipe'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !S.ui.keepAb, onchange: (e) => S.setUi('keepAb', !e.target.checked) }),
+          'Trocar também as habilidades'));
       return {
         update() {
           const r = S.kits(S.ui.kitMode, S.ui.useOthers);
-          fill(list, r ? [S.gearSig, S.ui.kitMode, S.ui.useOthers].join('|') : 'calc', () => (r ? kitBlocks(r) : panel('Kits', note('calculando…'))));
+          fill(list, r ? JSON.stringify([S.gearSig, S.ui.kitMode, S.ui.useOthers, S.ui.keepAb, abKey()]) : 'calc', () => (r ? kitBlocks(r) : panel('Kits', note('calculando…'))));
         },
       };
     }
+    const abGoal = () => (S.ui.keepAb ? null : S.ui.kitMode === 'power' ? 'adv' : 'farm');
+    const abKey = () => (S.raw.heroes || []).filter((x) => x && S.snap.party.includes(x.id)).map((x) => [x.id, x.ab]);
+    const abOf = (id) => (abGoal() ? VCG.abilityPlan(S.raw, id, abGoal()) : null);
+    const itemsToMove = (x) => x.changes.filter((c) => c.toId !== null);
+    const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    // pede confirmação no segundo clique
+    function autoBtn(r, heroId) {
+      const label = heroId === undefined ? '⚡ Fazer tudo sozinho' : '⚡ Sozinho';
+      const list = r.heroes.filter((x) => heroId === undefined || x.id === heroId);
+      let armed = null;
+      const b = btn(label, () => {
+        if (armed) { clearTimeout(armed); S.guide.start(r, heroId, true, abGoal()); return; }
+        const n = list.reduce((t, x) => t + itemsToMove(x).length, 0), a = list.reduce((t, x) => t + ((abOf(x.id) || { changes: [] }).changes.length), 0);
+        b.textContent = `Confirmar: trocar ${[n && howMany(n, 'item', 'itens'), a && howMany(a, 'habilidade', 'habilidades')].filter(Boolean).join(' e ')}?`;
+        armed = setTimeout(() => { armed = null; b.textContent = label; }, 5000);
+      }, { class: heroId === undefined ? 'btn big-btn' : 'btn', 'data-id': heroId === undefined ? 'auto-all' : 'auto-' + heroId });
+      return b;
+    }
+    const abText = (ab, i) => `${ab.names[i][0]} (${ab.names[i][1].toLowerCase()})`;
+    function abBlock(ab) {
+      if (!ab) return null;
+      return h('div', { class: 'change' }, h('p', {}, h('b', { text: 'Habilidades' })),
+        ab.changes.length ? h('p', { class: 'old', text: ab.cur.map((i) => abText(ab, i)).join(' + ') }) : null,
+        h('p', { class: 'new', text: (ab.changes.length ? '→ ' : '✓ já certas: ') + ab.want.map((i) => abText(ab, i)).join(' + ') }));
+    }
     function kitBlocks(r) {
       const bonus = r.mode === 'gold' ? 'Bônus de ouro dos acessórios' : r.mode === 'xp' ? 'Bônus de EXP dos acessórios' : null;
-      const changing = r.heroes.filter((x) => x.changes.some((c) => c.toId !== null));
+      const changing = r.heroes.filter((x) => itemsToMove(x).length || (abOf(x.id) || { changes: [] }).changes.length);
       const out = [panel('Equipe inteira',
         h('p', { class: 'big' }, `${VC.fmtNum(r.before)} → `, h('b', { class: r.after > r.before + 0.5 ? 'good' : '', text: VC.fmtNum(r.after) }), ' de poder'),
         bonus && row(bonus, `${pct((r.bonusBefore || 0) * 100)} → ${pct((r.bonusAfter || 0) * 100)}`, r.bonusAfter > r.bonusBefore ? 'good' : ''),
         changing.length ? [
-          btn('Começar a equipar', () => S.guide.start(r), { class: 'btn primary big-btn', 'data-id': 'start-all' }),
-          note('Uma barrinha mostra cada passo no jogo. Quem equipa é você: as regras do jogo proíbem robôs.'),
-        ] : note(r.heroes.length ? 'Nada melhora com os itens disponíveis: a equipe já está com o melhor kit que encontrei.' : 'Sem heróis na equipe.'),
+          btn('Começar passo a passo', () => S.guide.start(r, undefined, false, abGoal()), { class: 'btn primary big-btn', 'data-id': 'start-all' }),
+          autoBtn(r),
+          note('Passo a passo: uma barrinha mostra cada passo e você toca.'),
+          note('Fazer tudo sozinho: aperta os botões do jogo por você, só para trocar itens e habilidades. Use por sua conta: as regras do jogo proíbem bots e a conta pode ser punida.', 'warn'),
+        ] : note(r.heroes.length ? 'Nada para trocar: a equipe já está com os melhores itens e habilidades que encontrei para este objetivo.' : 'Sem heróis na equipe.'),
         note('A conta não inclui pets nem bônus de guild, então o número pode ser menor que o da tela. Efeitos especiais de conjunto não entram no Poder.'))];
       out.push(h('div', { class: 'grid wide' }, changing.map((hero) => {
         const before = hero.setsBefore.join(', ') || 'nenhum', after = hero.setsAfter.join(', ') || 'nenhum';
@@ -175,7 +208,9 @@
             h('p', {}, h('b', { text: c.slotName }), h('span', { class: 'note', text: c.where ? ` · ${c.where}` : '' })),
             h('p', { class: 'old', text: c.from }),
             h('p', { class: 'new', text: '→ ' + c.to }))),
-          btn('Equipar este herói', () => S.guide.start(r, hero.id), { 'data-id': 'start-' + hero.id }));
+          abBlock(abOf(hero.id)),
+          btn('Fazer só este herói', () => S.guide.start(r, hero.id, false, abGoal()), { 'data-id': 'start-' + hero.id }),
+          autoBtn(r, hero.id));
       })));
       return out;
     }
@@ -194,7 +229,7 @@
           metric, ranked: ranked.slice(0, 8).map((r) => [r.s, VC.fmtNum(r.perHour), minutes(r.dur)]), base,
           suggested: VCG.testCandidates(stages, metric, snap.max, base, teamPowerNow()),
           test: saved ? saved.list.map((i) => [i, done(i), (ranked.find((r) => r.s === i) || {}).perHour || null]) : null,
-          cur: snap.cur, curMin: done(snap.cur),
+          cur: snap.cur, curMin: done(snap.cur), farmGold: farmGold() === null ? null : VC.fmtNum(farmGold()),
         };
       }
       if (S.ui.farmObj === 'bau') { const power = teamPowerNow(); const i = VCG.worthyBoss(snap.max, power); return { s: i, power, rec: i === null ? null : D.refPow[i] }; }
@@ -217,6 +252,8 @@
         ? bigCard(`Melhor fase medida para ${unit}`, best[0], [h('p', { class: 'hero-num good', text: `${best[1]} ${unit}/h` }), note(`Medido por ${best[2]} min, com seus bônus atuais. ${howTo}`)])
         : bigCard(`Ainda sem fase medida para ${unit}`, f.suggested.length ? f.suggested[0].s : null, [
           note('Sugestão para começar. Só dá para saber o ganho por hora medindo: fique 5 minutos repetindo a fase com o jogo aberto.'), note(howTo)])];
+      if (f.metric === 'gold' && f.farmGold) out.push(panel('Você está farmando agora', h('p', { class: 'big good', text: `${f.farmGold} ouro/h` }),
+        note('Só das batalhas, pela média do próprio jogo. Ao trocar de fase, espere uns 3 minutos para o número acompanhar.')));
       out.push(note(`Medindo agora: ${stageShort(f.cur)} (${f.curMin} de ${TEST_MIN} min${f.curMin >= TEST_MIN ? ', já vale' : ''}).`));
       if (f.ranked.length) {
         out.push(panel('Ranking das fases medidas', h('div', { class: 'scroll' }, h('table', {},

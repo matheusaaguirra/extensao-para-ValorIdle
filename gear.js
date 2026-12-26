@@ -833,6 +833,23 @@
     return tips;
   }
 
+  // ---------- habilidades ----------
+  // goal: 'adv' (avançar) ou 'farm'. Devolve as 2 atuais, as 2 recomendadas e as trocas [{i: habilidade, s: espaço}]
+  function abilityPlan(save, heroId, goal) {
+    const h = arr(save && save.heroes).find((x) => x && x.id === heroId);
+    const B = globalThis.VC_BUILDS, score = h && B && B[goal] && B[goal][h.a], names = h && B && B.names[h.a];
+    const cur = h ? arr(h.ab).filter((x) => Number.isInteger(x)) : [];
+    if (!score || !names || cur.length !== 2) return null;
+    let top = 0;
+    score.forEach((v, k) => { if (v > score[top]) top = k; });
+    const now = score[B.pairs.findIndex((p) => p.includes(cur[0]) && p.includes(cur[1]))];
+    // diferença pequena nas simulações é empate: não vale mandar trocar
+    const want = now !== undefined && score[top] - now < B.minGain ? cur.slice() : B.pairs[top];
+    const free = [0, 1].filter((s) => !want.includes(cur[s]));
+    const changes = want.filter((i) => !cur.includes(i)).map((i, k) => ({ i, s: free[k] }));
+    return { cur, want, names, changes };
+  }
+
   // ---------- modo guiado: passos para equipar um kit ----------
   // Estados do passo: '' pendente, 'done' confirmado pelo save, 'manual' marcado pelo jogador, 'skip' pulado.
   const PLAN_MS = 24 * 3600000;
@@ -847,6 +864,8 @@
         if (!it) continue; // esvaziar acontece sozinho quando o item vai para outro herói
         steps.push({ hero: h.id, heroName: h.name, slot: c.slot, slotName: c.slotName, item: c.toId, label: itemLabel(it), st: '', why: '' });
       }
+      const ab = info.goal ? abilityPlan(save, h.id, info.goal) : null;
+      if (ab) for (const c of ab.changes) steps.push({ hero: h.id, heroName: h.name, ab: c.i, as: c.s, slotName: 'Habilidade', label: ab.names[c.i][0], st: '', why: '' });
     }
     return {
       v: 1, key: info.key, t: info.t, party: m.party.map((h) => h.id), i: 0, steps, all: info.heroId === undefined,
@@ -866,11 +885,17 @@
     const h = arr(save.heroes).find((x) => x && x.id === heroId);
     return h && isObj(h.eq) ? h.eq[slot] : undefined;
   };
-  const stepSatisfied = (step, save) => rawEquipped(save, step.hero, step.slot) === step.item;
+  const isAb = (step) => step.ab !== undefined;
+  const stepSatisfied = (step, save) => {
+    if (!isAb(step)) return rawEquipped(save, step.hero, step.slot) === step.item;
+    const h = arr(save.heroes).find((x) => x && x.id === step.hero);
+    return !!h && arr(h.ab).includes(step.ab);
+  };
   // Por que o passo não dá mais para fazer (ou '' se dá)
   function stepProblem(step, save) {
     const items = arr(save.items), it = items.find((x) => x && x.id === step.item);
     if (!arr(save.heroes).some((x) => x && x.id === step.hero)) return step.heroName + ' não está mais na conta.';
+    if (isAb(step)) return '';
     if (!it) return 'O item não está mais no inventário (vendido ou usado na fusão).';
     if (it.pn && it.eq !== step.hero) return 'O item foi fixado em outro herói.';
     const curId = rawEquipped(save, step.hero, step.slot), cur = curId ? items.find((x) => x && x.id === curId) : null;
@@ -898,11 +923,26 @@
     }
     return { plan: p, changed: JSON.stringify(p) !== JSON.stringify(plan) };
   }
-  // "Já fiz / Próximo" e "Voltar"
-  function planForward(plan) {
+  // "Próximo" (ou o toque em Equipar no jogo) e "Voltar". at: quando foi marcado
+  function planForward(plan, at) {
     const p = Object.assign({}, plan, { steps: plan.steps.map((x) => Object.assign({}, x)) });
-    if (p.steps[p.i] && p.steps[p.i].st === '') p.steps[p.i].st = 'manual';
+    if (p.steps[p.i] && p.steps[p.i].st === '') Object.assign(p.steps[p.i], { st: 'manual', at: at || 0 });
     p.i = nextPending(p, p.i);
+    return p;
+  }
+  // O jogador tocou em Equipar no jogo: marca o passo desse item, mesmo que não seja o da vez
+  function planEquipped(plan, target, at) {
+    const k = plan.steps.findIndex((x) => x.st === '' && x.hero === target.hero && (isAb(target) ? x.ab === target.ab : !isAb(x) && x.item === target.item));
+    if (k < 0) return plan;
+    if (k === plan.i) return planForward(plan, at);
+    return Object.assign({}, plan, { steps: plan.steps.map((x, i) => (i === k ? Object.assign({}, x, { st: 'manual', at }) : x)) });
+  }
+  // Marcados que um save gravado depois (seenAt) mostra que não foram feitos
+  const planMissing = (plan, seenAt) => plan.steps.filter((x) => x.st === 'manual' && seenAt > (x.at || 0) + 2000);
+  function planRedo(plan, seenAt) {
+    const miss = new Set(planMissing(plan, seenAt));
+    const p = Object.assign({}, plan, { steps: plan.steps.map((x) => (miss.has(x) ? Object.assign({}, x, { st: '' }) : x)) });
+    p.i = nextPending(p, -1);
     return p;
   }
   const planBack = (plan) => Object.assign({}, plan, { i: Math.max(0, Math.min(plan.i, plan.steps.length) - 1) });
@@ -913,7 +953,7 @@
     model, teamPower, partyBonus, buildKits, buildKitsAsync, gearSignature,
     parseAmount, parseLine, parseListing, observePrices, priceVerdict, marketDeals, sortDeals,
     lap, frontMul, boostMult, measureStage, rankStages, testCandidates, worthyBoss, weakestSlot, teamTips,
-    makePlan, planProblem, stepSatisfied, stepProblem, nextPending, syncPlan, planForward, planBack,
+    abilityPlan, makePlan, planProblem, stepSatisfied, stepProblem, nextPending, syncPlan, planForward, planEquipped, planMissing, planRedo, planBack,
   };
   globalThis.VCG = VCG;
   if (typeof module !== 'undefined' && module.exports) module.exports = VCG;

@@ -2,7 +2,7 @@
 
 Extensão **não oficial** para o Chrome que acompanha o seu jogo em [valoridle.com.br](https://valoridle.com.br/). Ela lê o seu inventário e mostra os melhores kits para os seus heróis, onde farmar, quais ofertas do mercado em ouro valem a pena e quanto falta para as suas metas.
 
-Ela **não joga por você**: não clica, não compra e não equipa. Ela mostra o caminho e quem faz é você.
+Ela não luta, não compra e não vende por você. A única coisa que pode fazer sozinha é **trocar os itens e as habilidades dos heróis**, e só quando você manda.
 
 ## Instalar
 
@@ -35,16 +35,24 @@ Para fechar, use o **×**, a tecla **Esc** ou clique no fundo escuro.
 | Escolher os avisos | **Ajustes** |
 
 ### Início
-O quadro **Faça agora** lista até 4 ações, da mais importante para a menos. Cada uma costuma ter um botão que leva à aba certa. Embaixo ficam poder, ouro, ganho por hora, baús, boosts e a lista do dia.
+O quadro **Faça agora** lista até 4 ações, da mais importante para a menos. Cada uma costuma ter um botão que leva à aba certa. Embaixo ficam poder, ouro, ouro farmado por hora (só das batalhas, sem vendas), XP por hora, baús, boosts e a lista do dia.
 
-### Kits: equipar os heróis
-1. Escolha **Mais poder**, **Mais ouro** ou **Mais XP**.
+### Kits: itens e habilidades dos heróis
+1. Escolha o objetivo: **Avançar de fase**, **Farmar ouro** ou **Farmar XP**.
 2. Se quiser, marque a opção de usar também itens de heróis que estão fora da equipe.
-3. Clique em **Começar a equipar**, ou em **Equipar este herói** para fazer só um.
-4. Siga a barrinha: ela diz qual item colocar em qual herói e contorna de dourado onde tocar.
-5. Depois que você equipa, ela passa para o próximo passo sozinha em até 30 segundos. Para não esperar, clique em **Já fiz / Próximo**.
+3. Clique em **Começar passo a passo**, ou em **Fazer só este herói**.
+4. Siga a barrinha: ela diz qual item colocar em qual herói e contorna de rosa cada lugar onde tocar, desde a aba Heróis até o botão Equipar.
+5. Quando você toca em **Equipar** no jogo, ela passa sozinha para o próximo. **Próximo** deixa um item para depois: no fim, ela mostra o que faltou.
 
 Itens fixados no jogo não são tirados do herói.
+
+#### Habilidades recomendadas
+Cada herói usa 2 de 5 habilidades. A extensão indica a melhor dupla para **avançar** e para **farmar**. As duplas foram medidas em batalhas simuladas com o código do jogo, com times sorteados. É uma recomendação geral por herói: o seu time pode ter uma exceção. Quando a diferença é pequena, ela mantém a que você já usa. Para mexer só nos itens, desmarque **Trocar também as habilidades**.
+
+#### Fazer tudo sozinho (opcional)
+O botão **⚡ Fazer tudo sozinho** aperta os botões do jogo por você, só para trocar os itens e as habilidades. Em cada herói, o botão **⚡ Sozinho** faz o mesmo só com ele. Ele pede confirmação e mostra um botão **Parar**. Também para se você tocar no jogo, e não funciona durante masmorra, PvP ou chefe. Na barrinha, **Fazer sozinho** continua do passo em que você está.
+
+> **Atenção:** as regras do jogo proíbem bots para ganhar vantagem, e a punição pode chegar ao fechamento da conta. O uso é por sua conta e risco.
 
 ### Farm: onde farmar
 Escolha o objetivo:
@@ -83,7 +91,7 @@ Não remova a extensão para atualizar: remover apaga o histórico e as metas.
 - **"Coletando dados":** deixe o jogo aberto por pelo menos 5 minutos.
 - **Os números estão um pouco atrasados:** o jogo só grava o progresso a cada 30 segundos.
 - **O poder é diferente do que o jogo mostra:** pets e bônus de guild não entram na conta dos kits.
-- **O contorno dourado não aparece:** o jogo pode ter mudado. A barrinha continua dizendo o que fazer.
+- **O contorno rosa não aparece:** o jogo pode ter mudado. A barrinha continua dizendo o que fazer.
 - **Mercado vazio:** confira se o Mercado do jogo está aberto em **Itens** e **Ouro**.
 
 ## Privacidade e segurança

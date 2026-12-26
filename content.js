@@ -1,5 +1,6 @@
-// SOMENTE LEITURA: lê o save no localStorage, o texto de #pbPow e os anúncios que o jogo já mostra no Mercado.
-// Não clica nem envia eventos à página, não compra, não dá lance, não equipa. Na página do jogo só faz duas coisas,
+// Não altera o save direto e não usa rede. Lê o save no localStorage, o texto de #pbPow e os anúncios que o jogo já mostra no Mercado.
+// Não compra nem dá lance. A única parte que aperta botões do jogo é o "Fazer tudo sozinho" (guide.js), depois de
+// confirmação do jogador e só para trocar itens e habilidades. Fora isso, na página do jogo só faz duas coisas,
 // e só quando você clica num botão nosso: desenha um contorno num elemento e rola a tela até ele. Sem rede.
 (function () {
   'use strict';
@@ -260,12 +261,12 @@
       mark = { selector, sheet: null, box: null, timeout: null, follow: null };
       try {
         const sheet = new CSSStyleSheet();
-        sheet.replaceSync(selector + '{outline:4px solid #ffd25a !important;outline-offset:2px !important}');
+        sheet.replaceSync(selector + '{outline:4px solid #ff2bd6 !important;outline-offset:1px !important;box-shadow:0 0 0 8px #000 !important}');
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         mark.sheet = sheet;
       } catch (e) { /* usa a caixa abaixo */ }
       const style = getComputedStyle(el);
-      if (!mark.sheet || style.outlineStyle !== 'solid' || style.outlineColor !== 'rgb(255, 210, 90)') {
+      if (!mark.sheet || style.outlineStyle !== 'solid' || style.outlineColor !== 'rgb(255, 43, 214)') {
         // a folha de estilo não pegou: caixa por cima, no nosso próprio painel
         const box = h('div', { class: 'mark' });
         shadow.append(box);
@@ -304,7 +305,7 @@
   const tablist = h('div', { role: 'tablist', 'aria-label': 'Seções' }, TABS.map(([id, name]) =>
     h('button', { role: 'tab', type: 'button', id: 'vc-tab-' + id, 'aria-controls': 'vc-body', 'data-tab': id, text: name, onclick: () => selectTab(id), onkeydown: tabKeys })));
   const win = h('div', { class: 'win', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Companheiro para Valor Idle' },
-    h('header', {}, h('h2', {}, 'Companheiro', h('small', { text: 'para Valor Idle · não oficial · só leitura' })), status,
+    h('header', {}, h('h2', {}, 'Companheiro', h('small', { text: 'para Valor Idle · não oficial' })), status,
       h('button', { class: 'x', type: 'button', text: '×', 'aria-label': 'Fechar', onclick: () => setOpen(false) })),
     tablist, body);
   const dim = h('div', { class: 'dim', hidden: '' }, win);
