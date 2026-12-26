@@ -247,7 +247,8 @@
     const mode = opts && opts.mode === 'gold' ? 'gold' : opts && opts.mode === 'xp' ? 'xp' : 'power';
     const useOthers = !!(opts && opts.useOthers);
     const m = model(save);
-    const heroes = m.party.filter((h) => h.def);
+    const only = opts && opts.only; // só um herói: usa o inventário e não tira nada dos colegas de equipe
+    const heroes = m.party.filter((h) => h.def && (only === undefined || h.id === only));
     const H = heroes.length, N = SLOTS.length;
     if (!H) return { mode, heroes: [], changed: false, before: 0, after: 0 };
     const inParty = new Set(heroes.map((h) => h.id));
@@ -257,7 +258,7 @@
     for (const it of m.items.values()) {
       const o = m.owner.get(it.id);
       if (it.pn) continue;
-      if (o !== undefined && !inParty.has(o) && (!useOthers || !m.byId.has(o))) continue;
+      if (o !== undefined && !inParty.has(o) && (!useOthers || !m.byId.has(o) || m.party.some((h) => h.id === o))) continue;
       pool[SLOTS.indexOf(it.s)].push(it);
     }
 
@@ -520,6 +521,147 @@
       step();
     });
   }
+  // ---------- análise do inventário ----------
+  function strongestHero(save) {
+    let top = null, best = -1;
+    for (const h of model(save).party) { const p = powerNow(h); if (p !== null && p > best) { best = p; top = h.id; } }
+    return top;
+  }
+  // Uma resposta para cada item livre. kit = resultado de buildKits(..., { only: heroId }).
+  // st: 'use' (faz parte da melhor combinação do herói), 'other' (melhor para um colega),
+  //     'spare' (melhora alguém, mas há item livre melhor), 'no' (não melhora ninguém da equipe)
+  function inventoryAdvice(save, heroId, kit) {
+    const m = model(save), heroes = m.party.filter((h) => h.def), focus = heroes.find((h) => h.id === heroId);
+    if (!focus) return [];
+    const now = new Map(heroes.map((h) => [h.id, powerNow(h)]));
+    const mine = kit && kit.heroes.find((x) => x.id === heroId), inKit = new Set(mine ? mine.gear : []);
+    const list = [], gains = [];
+    for (const it of m.items.values()) {
+      if (it.pn || m.owner.has(it.id)) continue;
+      const s = SLOTS.indexOf(it.s);
+      const tryOn = (hero) => {
+        const g = gearList(hero.eq), old = g[s], before = now.get(hero.id);
+        const had = activeSets(g);
+        g[s] = it;
+        const after = heroPower(hero, g), has = activeSets(g);
+        return {
+          heroId: hero.id, hero: hero.name, before, after, gain: after - before, pct: before > 0 ? (after / before - 1) * 100 : 0,
+          replaces: itemLabel(old), fixed: !!(old && old.pn), lost: had.filter((x) => !has.includes(x)), won: has.filter((x) => !had.includes(x)),
+        };
+      };
+      const x = { id: it.id, label: itemLabel(it), r: it.r, slot: it.s, slotName: SLOT_NAME[it.s], st: 'no', focus: tryOn(focus), to: null };
+      list.push(x);
+      if (inKit.has(it.id)) { x.st = 'use'; continue; }
+      for (const h of heroes) {
+        const t = h === focus ? x.focus : tryOn(h);
+        if (t.fixed || !(t.gain > t.before * 1e-6)) continue;
+        x.st = 'spare';
+        if (h !== focus) gains.push({ x, t });
+      }
+    }
+    // cada colega recebe no máximo um item por espaço, começando pelo maior ganho
+    const taken = new Set();
+    for (const { x, t } of gains.sort((a, b) => b.t.gain - a.t.gain)) {
+      const key = t.heroId + '|' + x.slot;
+      if (x.to || taken.has(key)) continue;
+      taken.add(key);
+      x.to = t;
+      x.st = 'other';
+    }
+    const rank = { use: 0, other: 1, spare: 2, no: 3 };
+    return list.sort((a, b) => rank[a.st] - rank[b.st] || (b.to || b.focus).gain - (a.to || a.focus).gain);
+  }
+  // plano de um item só
+  const itemResult = (x) => ({ heroes: [{ id: x.to.heroId, name: x.to.hero, gainPct: x.to.pct, changes: [{ slot: x.slot, slotName: x.slotName, toId: x.id }] }] });
+
+  // ---------- melhor time ----------
+  const SWAP_COST = 2; // em fases: cada troca precisa render pelo menos isso
+  // Compara os heróis com o mesmo equipamento (a média do que a equipe usa), porque item muda de dono.
+  function teamAdvice(save) {
+    const T = globalThis.VC_TEAM, m = model(save), G = Math.log(B.growth);
+    const exp = new Set(arr(save && save.heroes).filter((h) => h && h.ex).map((h) => h.id));
+    const all = m.heroes.filter((h) => h.def), party = m.party.filter((h) => h.def);
+    if (!T || !party.length) return null;
+    const st = {};
+    for (const h of party) for (const it of gearList(h.eq)) if (it) for (const k in it.st) st[k] = (st[k] || 0) + it.st[k] / party.length;
+    const mean = { st, md: {}, set: null, r: 0 };
+    const info = new Map(all.map((h) => {
+      const role = h.def.role, rarity = T.slope[role] * Math.log(R[h.ri].mult);
+      const quality = T.slope[role] * (Math.log(Math.max(1e-9, heroPower(h, [mean]))) - G * h.lv - T.mu);
+      const w = T.stat[role], sum = Object.values(w).reduce((a, b) => a + b, 0);
+      return [h.id, {
+        id: h.id, a: h.a, name: h.name, role, roleName: ROLE[role].name, ri: h.ri, rarity: R[h.ri].name, lv: h.lv, inParty: party.includes(h), away: exp.has(h.id),
+        level: T.lv * h.lv, rar: rarity, attr: quality - rarity, agent: T.agent[h.a] || 0,
+        fit: Math.round((100 * Object.keys(w).reduce((a, k) => a + w[k] * Math.min(1, h.base[k] / 100), 0)) / sum),
+        stats: Object.keys(w).sort((x, y) => w[y] - w[x]).slice(0, 2).map((k) => [STAT_NAME[k], h.base[k]]),
+      }];
+    }));
+    const own = (x) => x.level + x.rar + x.attr + x.agent;
+    const comp = (list) => {
+      const n = {};
+      for (const x of list) n[x.role] = (n[x.role] || 0) + 1;
+      return Object.keys(T.comp).reduce((a, r) => a + T.comp[r][Math.min(3, n[r] || 0)], 0);
+    };
+    const score = (list) => list.reduce((a, x) => a + own(x), 0) + comp(list);
+    const now = party.map((h) => info.get(h.id));
+
+    // só a melhor cópia de cada personagem; um personagem não entra duas vezes
+    const copies = new Map();
+    for (const x of info.values()) {
+      if (x.away && !x.inParty) continue;
+      const v = own(x) + (x.inParty ? SWAP_COST : 0), c = copies.get(x.a);
+      if (!c || v > c.v) copies.set(x.a, { v, x });
+    }
+    const pool = [...copies.values()].map((c) => c.x), size = Math.min(5, pool.length);
+    let best = now, top = now.length < size ? -Infinity : score(now);
+    const pick = [];
+    (function go(i) {
+      if (pick.length === size) {
+        const v = score(pick) - SWAP_COST * pick.filter((x) => !x.inParty).length;
+        if (v > top + 1e-9) { top = v; best = pick.slice(); }
+        return;
+      }
+      for (let j = i; j <= pool.length - (size - pick.length); j++) { pick.push(pool[j]); go(j + 1); pick.pop(); }
+    })(0);
+
+    // pares sai -> entra: mesmo personagem, depois mesma função, depois o que sobrar
+    const outs = now.filter((x) => !best.includes(x)), ins = best.filter((x) => !now.includes(x)), swaps = [];
+    for (const same of [(a, b) => a.a === b.a, (a, b) => a.role === b.role, () => true]) {
+      for (const y of ins.slice()) {
+        const x = outs.find((o) => same(o, y));
+        if (!x) continue;
+        outs.splice(outs.indexOf(x), 1);
+        ins.splice(ins.indexOf(y), 1);
+        swaps.push({ from: x, to: y });
+      }
+    }
+    for (const y of ins) swaps.push({ from: null, to: y });
+    let team = now.slice();
+    for (const s of swaps) {
+      const next = team.filter((x) => x !== s.from).concat(s.to);
+      if (s.from) {
+        s.parts = { level: s.to.level - s.from.level, rar: s.to.rar - s.from.rar, attr: s.to.attr - s.from.attr, agent: s.to.agent - s.from.agent, comp: comp(next) - comp(team) };
+      }
+      s.gain = score(next) - score(team);
+      team = next;
+    }
+
+    // quem ficou de fora: qual vaga chegaria mais perto de tomar e com que nível
+    const base = score(best);
+    const bench = [...info.values()].filter((x) => !best.includes(x)).map((x) => {
+      const twin = best.find((y) => y.a === x.a);
+      let near = null;
+      for (const y of twin ? [twin] : best) {
+        const loss = base - score(best.filter((z) => z !== y).concat(x));
+        if (!near || loss < near.loss) near = { y, loss };
+      }
+      const need = x.lv + Math.max(0, Math.ceil(near.loss / T.lv));
+      return Object.assign({}, x, { vs: near.y, loss: near.loss, need, sameLevel: T.lv * (near.y.lv - x.lv) - near.loss });
+    }).sort((a, b) => a.loss - b.loss);
+    const order = ['tank', 'dps', 'debuffer', 'buffer', 'healer'];
+    return { now, best: best.slice().sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role)), swaps, gain: score(best) - score(now), bench };
+  }
+
   // muda só quando algo que afeta os kits muda
   function gearSignature(save) {
     const s = isObj(save) ? save : {};
@@ -953,7 +1095,7 @@
     model, teamPower, partyBonus, buildKits, buildKitsAsync, gearSignature,
     parseAmount, parseLine, parseListing, observePrices, priceVerdict, marketDeals, sortDeals,
     lap, frontMul, boostMult, measureStage, rankStages, testCandidates, worthyBoss, weakestSlot, teamTips,
-    abilityPlan, makePlan, planProblem, stepSatisfied, stepProblem, nextPending, syncPlan, planForward, planEquipped, planMissing, planRedo, planBack,
+    teamAdvice, strongestHero, inventoryAdvice, itemResult, abilityPlan, makePlan, planProblem, stepSatisfied, stepProblem, nextPending, syncPlan, planForward, planEquipped, planMissing, planRedo, planBack,
   };
   globalThis.VCG = VCG;
   if (typeof module !== 'undefined' && module.exports) module.exports = VCG;

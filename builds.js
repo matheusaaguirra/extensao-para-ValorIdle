@@ -60,4 +60,19 @@ globalThis.VC_BUILDS = {
     [-1.8,2.4,-2.3,2.4,0.3,-8.2,0.1,1.7,4.5,1],
   ],
 };
+
+// Nota de equipe, em fases. Ajustada em 3551 times simulados de 5 personagens (dez/2026), com as habilidades "adv" acima.
+// Conferida em 318 elencos novos: +19 fases contra "Montar melhor equipe" do jogo e +34 contra escolher pela raridade.
+globalThis.VC_TEAM = {
+  mu: 7.366, // média de ln(poder) sem o efeito do nível
+  lv: 0.528, // fases por nível de um herói
+  slope: {"tank": 29.3, "dps": 16.0, "healer": 22.8, "buffer": 26.6, "debuffer": 25.8}, // fases por unidade de ln(poder)
+  comp: {"tank": [-31.0, 0, 1.5, -8.8], "dps": [-3.8, 0, -3.1, -11.2], "healer": [-14.7, 0, 0.7, -3.6], "buffer": [-1.8, 0, 5.1, 4.7], "debuffer": [-5.5, 0, 1.3, -3.2]}, // com 0, 1, 2 e 3+ heróis da função
+  agent: [-0.2, 4.6, -10.3, -9.0, -7.8, 2.4, 7.0, 5.4, 20.5, -2.1, -11.5, -5.2, 17.1, -12.3, -2.2, 3.8], // efeito do personagem, na ordem de heróis do jogo
+  // fases a cada 10 pontos do atributo base; velocidade de movimento deu zero em todas as funções
+  stat: {
+    tank: { def: 1.8, atk: 0.4, as: 0.3 }, dps: { atk: 1.7, crit: 0.4, as: 0.4, def: 0.4 }, healer: { sup: 1, as: 0.4, atk: 0.3, crit: 0.2 },
+    buffer: { sup: 1.2, as: 0.6, atk: 0.4, def: 0.4 }, debuffer: { sup: 0.9, as: 0.8, atk: 0.5, def: 0.5, crit: 0.3 },
+  },
+};
 if (typeof module !== 'undefined' && module.exports) module.exports = globalThis.VC_BUILDS;

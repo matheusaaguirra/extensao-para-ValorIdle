@@ -496,3 +496,82 @@ test('habilidades: troca só o que falta, mantém empate e entra no guia', () =>
   assert.ok(G.syncPlan(plan, save).plan.steps.every((x) => x.st === 'done'));
   assert.equal(G.makePlan({ heroes: [{ id: 1, name: 'X', gainPct: 0, changes: [] }] }, save, { key: 'k', t: 1 }).steps.length, 0);
 });
+
+// ---------- análise do inventário ----------
+test('inventário: conselho confere com o poder recalculado e não mexe nos colegas', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const R = rng(seed * 77), sets = seed % 2 ? 3 : undefined;
+    const items = Array.from({ length: 90 }, (_, i) => randomItem(R, 100 + i, D.slots[i % 6].s, sets));
+    const heroes = Array.from({ length: 4 }, (_, i) => ({ id: i + 1, a: Math.floor(R() * 16), r: 3, lv: 40 + i, b: [50, 50, 50, 50, 50, 50], eq: {} }));
+    items.forEach((it) => { it.eq = 0; it.pn = 0; });
+    for (const h of heroes) for (const sl of D.slots) { const it = items.find((x) => x.s === sl.s && !x.eq); if (R() < 0.8) { it.eq = h.id; h.eq[sl.s] = it.id; } }
+    items.find((x) => !x.eq).pn = 1;
+    const save = { party: [1, 2, 3], heroes, items };
+    const power = (hid, slot, id) => { const c = structuredClone(save); if (slot) c.heroes[hid - 1].eq[slot] = id; return G.heroPower(G.model(c).byId.get(hid), G.SLOTS.map((k) => G.model(c).byId.get(hid).eq[k] || null)); };
+    const strong = G.strongestHero(save);
+    assert.equal(strong, [1, 2, 3].sort((a, b) => power(b) - power(a))[0]);
+    const kit = G.buildKits(save, { mode: 'power', only: strong });
+    assert.equal(kit.heroes.length, 1);
+    assert.ok(kit.after >= kit.before - 1e-6);
+    const free = new Set(items.filter((x) => !x.eq && !x.pn).map((x) => x.id));
+    for (const c of kit.heroes[0].changes) if (c.toId !== null) assert.ok(free.has(c.toId), 'só item livre');
+    const list = G.inventoryAdvice(save, strong, kit);
+    assert.deepEqual(new Set(list.map((x) => x.id)), free);
+    const seen = new Set();
+    for (const x of list) {
+      const all = [1, 2, 3].map((h) => power(h, x.slot, x.id) - power(h));
+      assert.ok(Math.abs(x.focus.gain - all[strong - 1]) < 1e-6);
+      assert.equal(x.st === 'use', kit.heroes[0].gear.includes(x.id));
+      if (x.st === 'no') assert.ok(all.every((g) => g <= 1e-2));
+      if (x.st === 'use') continue;
+      // nenhum item livre sozinho supera a melhor combinação do herói
+      assert.ok(x.focus.after <= kit.after + 1e-6);
+      if (x.st === 'other') {
+        assert.ok(x.to.gain > 0 && x.to.heroId !== strong && Math.abs(x.to.gain - all[x.to.heroId - 1]) < 1e-6);
+        assert.ok(!seen.has(x.to.heroId + x.slot));
+        seen.add(x.to.heroId + x.slot);
+        const plan = G.makePlan(G.itemResult(x), save, { key: 'k', t: 1, heroId: x.to.heroId, goal: null });
+        assert.deepEqual(plan.steps.map((s) => [s.hero, s.slot, s.item]), [[x.to.heroId, x.slot, x.id]]);
+      }
+    }
+  }
+});
+
+// ---------- melhor time ----------
+test('time: acha a melhor combinação, sem personagem repetido, e explica a conta', () => {
+  for (let seed = 1; seed <= 15; seed++) {
+    const R = rng(seed * 31);
+    const heroes = Array.from({ length: 11 }, (_, i) => ({ id: i + 1, a: Math.floor(R() * 16), r: 3 + Math.floor(R() * 3), lv: 20 + Math.floor(R() * 80), b: Array.from({ length: 6 }, () => 20 + Math.floor(R() * 80)), eq: {} }));
+    const party = [];
+    for (const h of heroes) if (party.length < 5 && !party.some((id) => heroes[id - 1].a === h.a)) party.push(h.id);
+    const away = heroes.find((h) => !party.includes(h.id));
+    away.ex = 'x';
+    const save = { party, heroes, items: [] };
+    const t = G.teamAdvice(save);
+    assert.equal(new Set(t.best.map((x) => x.a)).size, t.best.length);
+    assert.ok(!t.best.some((x) => x.id === away.id), 'expedição fica fora');
+    assert.ok(t.gain >= -1e-9 && t.gain >= 2 * t.swaps.length - 1e-9);
+    assert.ok(Math.abs(t.swaps.reduce((a, s) => a + s.gain, 0) - t.gain) < 1e-6);
+    for (const s of t.swaps) assert.ok(Math.abs(Object.values(s.parts).reduce((a, b) => a + b, 0) - s.gain) < 1e-6);
+    assert.equal(t.bench.length + t.best.length, heroes.length);
+    // com o nível indicado, o herói de fora empata ou passa
+    const x = t.bench.find((b) => b.id !== away.id && b.loss > 3 && b.need < 300);
+    if (x) {
+      const c = structuredClone(save);
+      c.party = t.best.map((b) => (b.id === x.vs.id ? x.id : b.id));
+      c.heroes[x.id - 1].lv = x.need + 1;
+      const own = (id) => G.teamAdvice(c).now.find((y) => y.id === id);
+      assert.ok(own(x.id).level - x.level >= x.loss - 1e-6);
+    }
+  }
+  assert.equal(G.teamAdvice({ party: [], heroes: [], items: [] }), null);
+  // mítico novo contra lendário treinado: fica o lendário, e o mítico "vale treinar"
+  const b = [70, 70, 70, 70, 70, 70];
+  const save = { party: [1, 2, 3, 4, 5], items: [], heroes: [5, 2, 1, 8, 12].map((a, i) => ({ id: i + 1, a, r: 4, lv: 83, b, eq: {} })).concat({ id: 6, a: 2, r: 5, lv: 20, b, eq: {} }) };
+  const t = G.teamAdvice(save);
+  assert.equal(t.swaps.length, 0);
+  assert.equal(t.bench[0].vs.id, 2);
+  assert.ok(t.bench[0].sameLevel > 1 && t.bench[0].need > 60 && t.bench[0].need < 83);
+  save.heroes[5].lv = 90;
+  assert.deepEqual(G.teamAdvice(save).swaps.map((s) => [s.from.id, s.to.id]), [[2, 6]]);
+});

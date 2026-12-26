@@ -29,6 +29,8 @@ Para fechar, use o **×**, a tecla **Esc** ou clique no fundo escuro.
 |---|---|
 | Saber o que fazer agora | **Início** |
 | Deixar meus heróis mais fortes | **Kits** |
+| Saber se um item do inventário vale a pena | **Itens** |
+| Saber quais 5 heróis usar, e por quê | **Heróis** |
 | Ganhar mais ouro, XP, baús ou peças | **Farm** |
 | Comprar um item bom com ouro | **Mercado** |
 | Ver quanto falta para uma meta | **Evolução** |
@@ -53,6 +55,22 @@ Cada herói usa 2 de 5 habilidades. A extensão indica a melhor dupla para **ava
 O botão **⚡ Fazer tudo sozinho** aperta os botões do jogo por você, só para trocar os itens e as habilidades. Em cada herói, o botão **⚡ Sozinho** faz o mesmo só com ele. Ele pede confirmação e mostra um botão **Parar**. Também para se você tocar no jogo, e não funciona durante masmorra, PvP ou chefe. Na barrinha, **Fazer sozinho** continua do passo em que você está.
 
 > **Atenção:** as regras do jogo proíbem bots para ganhar vantagem, e a punição pode chegar ao fechamento da conta. O uso é por sua conta e risco.
+
+### Itens: o que fazer com cada item do inventário
+1. Escolha o herói que quer fortalecer. Já vem marcado o mais forte da equipe.
+2. No alto aparece o melhor equipamento para ele, só com itens livres, e quanto o poder sobe. **⚡ Equipar sozinho** coloca tudo; **Passo a passo** mostra onde tocar.
+3. Embaixo, cada item livre tem uma resposta: **Coloque**, **Melhor em** outro herói da equipe, **Reserva** (você tem outro melhor) ou **Não compensa**.
+
+A extensão não tira nada dos outros heróis e nunca compra nem vende.
+
+### Heróis: quais 5 usar
+Mostra o melhor time para avançar com os heróis que você tem:
+
+- **Trocas:** quem tirar, quem colocar, mais ou menos quantas fases isso rende e por quê (nível, raridade, atributos, habilidades ou equilíbrio da equipe).
+- **Os 5:** a função de cada um, os atributos que mais importam nela e quanto o herói combina com a função.
+- **Quem fica de fora:** se vale treinar, e até qual nível, ou se é melhor deixar na reserva.
+
+Todos são comparados com o mesmo equipamento. A nota vem de 3.551 times simulados com o código do jogo; é uma estimativa. A troca de heróis é você quem faz.
 
 ### Farm: onde farmar
 Escolha o objetivo:

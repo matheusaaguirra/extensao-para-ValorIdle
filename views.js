@@ -167,16 +167,18 @@
     const itemsToMove = (x) => x.changes.filter((c) => c.toId !== null);
     const howMany = (n, one, many) => `${n} ${n === 1 ? one : many}`;
     // pede confirmação no segundo clique
-    function autoBtn(r, heroId) {
-      const label = heroId === undefined ? '⚡ Fazer tudo sozinho' : '⚡ Sozinho';
+    // o: { label, id, itemsOnly }
+    function autoBtn(r, heroId, o = {}) {
+      const label = o.label || (heroId === undefined ? '⚡ Fazer tudo sozinho' : '⚡ Sozinho');
+      const abOf_ = (id) => (o.itemsOnly ? null : abOf(id));
       const list = r.heroes.filter((x) => heroId === undefined || x.id === heroId);
       let armed = null;
       const b = btn(label, () => {
-        if (armed) { clearTimeout(armed); S.guide.start(r, heroId, true, abGoal()); return; }
-        const n = list.reduce((t, x) => t + itemsToMove(x).length, 0), a = list.reduce((t, x) => t + ((abOf(x.id) || { changes: [] }).changes.length), 0);
+        if (armed) { clearTimeout(armed); S.guide.start(r, heroId, true, o.itemsOnly ? null : abGoal()); return; }
+        const n = list.reduce((t, x) => t + itemsToMove(x).length, 0), a = list.reduce((t, x) => t + ((abOf_(x.id) || { changes: [] }).changes.length), 0);
         b.textContent = `Confirmar: trocar ${[n && howMany(n, 'item', 'itens'), a && howMany(a, 'habilidade', 'habilidades')].filter(Boolean).join(' e ')}?`;
         armed = setTimeout(() => { armed = null; b.textContent = label; }, 5000);
-      }, { class: heroId === undefined ? 'btn big-btn' : 'btn', 'data-id': heroId === undefined ? 'auto-all' : 'auto-' + heroId });
+      }, { class: heroId === undefined ? 'btn big-btn' : 'btn', 'data-id': o.id || heroId === undefined ? o.id || 'auto-all' : 'auto-' + heroId });
       return b;
     }
     const abText = (ab, i) => `${ab.names[i][0]} (${ab.names[i][1].toLowerCase()})`;
@@ -196,7 +198,7 @@
           btn('Começar passo a passo', () => S.guide.start(r, undefined, false, abGoal()), { class: 'btn primary big-btn', 'data-id': 'start-all' }),
           autoBtn(r),
           note('Passo a passo: uma barrinha mostra cada passo e você toca.'),
-          note('Fazer tudo sozinho: aperta os botões do jogo por você, só para trocar itens e habilidades. Use por sua conta: as regras do jogo proíbem bots e a conta pode ser punida.', 'warn'),
+          note('Fazer tudo sozinho: aperta os botões do jogo por você, só no seu inventário: itens e habilidades. Nunca compra nem vende.'),
         ] : note(r.heroes.length ? 'Nada para trocar: a equipe já está com os melhores itens e habilidades que encontrei para este objetivo.' : 'Sem heróis na equipe.'),
         note('A conta não inclui pets nem bônus de guild, então o número pode ser menor que o da tela. Efeitos especiais de conjunto não entram no Poder.'))];
       out.push(h('div', { class: 'grid wide' }, changing.map((hero) => {
@@ -212,6 +214,132 @@
           btn('Fazer só este herói', () => S.guide.start(r, hero.id, false, abGoal()), { 'data-id': 'start-' + hero.id }),
           autoBtn(r, hero.id));
       })));
+      return out;
+    }
+
+    // ---------- Itens ----------
+    const signed = (v) => (v > 0 ? '+' : '') + pct(v);
+    const INV_MAX = 40;
+    function itens(el) {
+      const top = h('div', { class: 'grid' }), list = h('div', { class: 'stack' });
+      el.append(top, list);
+      return {
+        update() {
+          const party = VCG.model(S.raw).party.filter((x) => x.def), strong = VCG.strongestHero(S.raw);
+          const chosen = party.find((x) => String(x.id) === S.ui.invHero), id = chosen ? chosen.id : strong;
+          const name = (x) => (party.find((y) => y.id === x) || {}).name || '';
+          fill(top, JSON.stringify([party.map((x) => [x.id, x.name]), strong, S.ui.invHero, S.ui.invSlot]), () => [
+            select('Herói que quero fortalecer', [['', `Meu mais forte (${name(strong)})`]].concat(party.map((x) => [String(x.id), x.name])), chosen ? S.ui.invHero : '', (v) => S.setUi('invHero', v)),
+            select('Peça', [['', 'Todas']].concat(VCG.SLOTS.map((k) => [k, VCG.SLOT_NAME[k]])), S.ui.invSlot, (v) => S.setUi('invSlot', v))]);
+          if (id === null) { fill(list, 'none', () => panel('Itens', note('Sem heróis na equipe.'))); return; }
+          const kit = S.kits('power', false, id);
+          fill(list, kit ? JSON.stringify([S.gearSig, id, S.ui.invSlot]) : 'calc', () => (kit ? itemBlocks(kit, id) : panel('Itens', note('analisando seu inventário…'))));
+        },
+      };
+    }
+    function itemBlocks(kit, id) {
+      const hero = kit.heroes[0], all = VCG.inventoryAdvice(S.raw, id, kit), moves = itemsToMove(hero);
+      const out = [panel(`Melhor equipamento para ${hero.name}`,
+        h('p', { class: 'big' }, `${VC.fmtNum(hero.before)} → `, h('b', { class: moves.length ? 'good' : '', text: VC.fmtNum(hero.after) }), ` de poder${moves.length ? ` (${signed(hero.gainPct)})` : ''}`),
+        moves.length ? [
+          moves.map((c) => h('div', { class: 'change' }, h('p', {}, h('b', { text: c.slotName })), h('p', { class: 'old', text: 'tira: ' + c.from }), h('p', { class: 'new', text: '→ coloca: ' + c.to }))),
+          autoBtn(kit, id, { label: '⚡ Equipar sozinho', id: 'inv-auto', itemsOnly: true }),
+          btn('Passo a passo', () => S.guide.start(kit, id, false, null), { 'data-id': 'inv-start' }),
+          note('Os itens contam juntos, por causa dos bônus de conjunto. Equipe todos para chegar a esse poder.'),
+        ] : note(`${hero.name} já usa o melhor que encontrei no seu inventário.`),
+        note('Só usa itens que estão livres no inventário. Não tira nada dos outros heróis, nunca compra e nunca vende. Itens fixados ficam de fora.'))];
+      const shown = all.filter((x) => !S.ui.invSlot || x.slot === S.ui.invSlot);
+      const count = (st) => shown.filter((x) => x.st === st).length;
+      const why = (t) => [t.lost.length && 'perde ' + t.lost.join(', '), t.won.length && 'ganha ' + t.won.join(', ')].filter(Boolean).join(' · ');
+      const card = (x) => {
+        const t = x.st === 'other' ? x.to : x.focus, sets = why(t);
+        const head = { use: `✓ Coloque em ${hero.name}`, other: `→ Melhor em ${t.hero}`, spare: 'Reserva: você tem outro melhor', no: '✕ Não compensa na equipe atual' }[x.st];
+        return h('section', { class: 'stat', 'data-id': 'item-' + x.id },
+          h('span', { class: 'lbl', text: x.slotName }), h('h4', { text: x.label }),
+          h('b', { class: x.st === 'use' || x.st === 'other' ? 'good' : '', text: head }),
+          x.st === 'use' ? note('Faz parte da melhor combinação acima.')
+            : t.fixed ? note(`A peça atual de ${t.hero} está fixada no jogo.`)
+              : note(`Em ${t.hero}: ${signed(t.pct)} de poder no lugar de ${t.replaces}${sets ? ` · ${sets}` : ''}`),
+          x.st === 'other' ? h('p', {}, autoBtn(VCG.itemResult(x), t.heroId, { label: `⚡ Equipar em ${t.hero}`, id: 'inv-item-' + x.id, itemsOnly: true })) : null);
+      };
+      out.push(h('div', {}, h('h3', { text: 'Item por item' }),
+        shown.length ? note(`${howMany(shown.length, 'item livre', 'itens livres')}: ${count('use')} para ${hero.name}, ${count('other')} para outros heróis da equipe, ${count('spare')} de reserva e ${count('no')} que não compensam.`) : note('Nenhum item livre aqui.'),
+        h('div', { class: 'grid' }, shown.slice(0, INV_MAX).map(card)),
+        shown.length > INV_MAX ? note(`Mostrando os ${INV_MAX} primeiros. Escolha uma peça em cima para ver as outras.`) : null,
+        note('"Não compensa" vale para a equipe e os níveis de agora. O item ainda pode servir para um herói que está fora da equipe.')));
+      return out;
+    }
+
+    // ---------- Heróis ----------
+    const ROLE_JOB = {
+      tank: ['Fica na frente e segura o dano.', 'Defesa vale muito mais que o resto. Ataque ajuda pouco.'],
+      dps: ['Derruba os inimigos.', 'Ataque primeiro. Depois Crítico e Vel. de Ataque.'],
+      healer: ['Cura a equipe.', 'Suporte primeiro. Depois Vel. de Ataque.'],
+      buffer: ['Fortalece a equipe.', 'Suporte primeiro. Depois Vel. de Ataque.'],
+      debuffer: ['Enfraquece os inimigos.', 'Suporte e Vel. de Ataque, quase iguais.'],
+    };
+    const fases = (v) => { const n = Math.round(Math.abs(v)); return `${n} ${n === 1 ? 'fase' : 'fases'}`; };
+    const full = (x) => `${x.name} (${x.rarity} nv ${x.lv})`;
+    function reasons(s) {
+      const a = s.from, b = s.to;
+      const text = {
+        level: (up) => `nível ${up ? 'maior' : 'menor'} (${b.lv} contra ${a.lv})`,
+        rar: (up) => `raridade ${up ? 'maior' : 'menor'} (${b.rarity} contra ${a.rarity})`,
+        attr: (up) => (a.role === b.role ? `atributos ${up ? 'melhores' : 'piores'} para ${b.roleName} (${b.fit}% contra ${a.fit}%)` : `atributos que ${up ? 'rendem mais' : 'rendem menos'} na função dele`),
+        agent: (up) => `habilidades que ${up ? 'ajudam mais' : 'ajudam menos'} a equipe`,
+        comp: (up) => (up ? `equipe mais equilibrada com ${b.roleName}` : 'equipe um pouco menos equilibrada'),
+      };
+      const parts = Object.entries(s.parts).filter(([, v]) => Math.abs(v) >= 1.5).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]));
+      return [parts.filter(([, v]) => v > 0).map(([k]) => text[k](true)), parts.filter(([, v]) => v < 0).map(([k]) => text[k](false))];
+    }
+    function herois(el) {
+      const list = h('div', { class: 'stack' });
+      el.append(list);
+      return {
+        update() {
+          fill(list, JSON.stringify([S.gearSig, (S.raw.heroes || []).map((x) => x && x.ex)]), () => heroBlocks(VCG.teamAdvice(S.raw)));
+        },
+      };
+    }
+    function heroBlocks(t) {
+      if (!t) return panel('Heróis', note('Sem heróis na equipe.'));
+      const out = [panel('Melhor time para avançar',
+        t.swaps.length ? [
+          h('p', { class: 'big' }, h('b', { class: 'good', text: `${howMany(t.swaps.length, 'troca', 'trocas')} · cerca de ${fases(t.gain)} a mais` })),
+          t.swaps.map((s) => {
+            const [pro, con] = s.from ? reasons(s) : [['há uma vaga vazia na equipe'], []];
+            return h('div', { class: 'change' },
+              s.from ? h('p', { class: 'old', text: 'tira: ' + full(s.from) + ' · ' + s.from.roleName }) : null,
+              h('p', { class: 'new', text: '→ coloca: ' + full(s.to) + ' · ' + s.to.roleName }),
+              pro.length ? note('Por quê: ' + pro.join('; ') + '.') : null,
+              con.length ? note('Apesar de: ' + con.join('; ') + '.') : null);
+          }),
+          note('No jogo: abra a aba Heróis, toque em quem vai entrar, depois em Equipar herói, e escolha quem sai. Depois volte em Kits, em Avançar de fase, para acertar os itens e as habilidades: sem as habilidades recomendadas, o ganho é menor.'),
+        ] : h('p', { class: 'good', text: 'Seu time atual já é o melhor que encontrei com os heróis que você tem.' }),
+        note('Todos são comparados com o mesmo equipamento, porque item passa de um para outro. A conta vem de batalhas simuladas: é uma estimativa.'))];
+      out.push(h('div', {}, h('h3', { text: 'Os 5 e o que cada um faz' }), h('div', { class: 'grid' }, t.best.map((x) => h('section', { class: 'stat', 'data-id': 'best-' + x.id },
+        h('span', { class: 'lbl', text: x.roleName + (x.inParty ? '' : ' · ENTRA') }), h('h4', { text: full(x) }),
+        note(ROLE_JOB[x.role][0]),
+        x.stats.map(([n, v]) => row(n, `${v}/100`, v >= 80 ? 'good' : v < 50 ? 'warn' : '')),
+        row('Combina com a função', x.fit + '%', x.fit >= 75 ? 'good' : x.fit < 50 ? 'warn' : ''))))));
+      const verdict = (x) => {
+        const y = x.vs, rarer = x.ri > y.ri;
+        if (x.away) return ['Em expedição', 'Só pode entrar quando voltar.'];
+        if (x.loss < 2) return ['Praticamente empata', `Rende quase o mesmo que ${full(y)}. Não precisa trocar.`];
+        const why = `${rarer ? 'É mais raro, mas hoje' : 'Hoje'} rende cerca de ${fases(x.loss)} a menos que ${full(y)}.`;
+        if (x.sameLevel > 1) return ['Vale treinar', `${why} Passa na frente por volta do nível ${x.need}.`];
+        return ['Deixe na reserva', `${why} ${x.sameLevel < -1 ? 'Mesmo no nível dele, continuaria atrás.' : 'No mesmo nível, os dois empatam.'}`];
+      };
+      const shown = t.bench.slice(0, INV_MAX);
+      out.push(h('div', {}, h('h3', { text: 'Quem fica de fora' }),
+        shown.length ? h('div', { class: 'grid' }, shown.map((x) => {
+          const [head, body] = verdict(x);
+          return h('section', { class: 'stat', 'data-id': 'bench-' + x.id }, h('span', { class: 'lbl', text: x.roleName }), h('h4', { text: full(x) }),
+            h('b', { class: head === 'Vale treinar' ? 'good' : '', text: head }), note(body), note(`Combina ${x.fit}% com a função.`));
+        })) : note('Todos os seus heróis estão na equipe.'),
+        t.bench.length > INV_MAX ? note(`Mostrando os ${INV_MAX} mais próximos de entrar, de ${t.bench.length}.`) : null));
+      out.push(panel('O que cada função precisa', D.roles.map((r) => h('div', { class: 'change' }, h('p', {}, h('b', { text: r.name })), note(ROLE_JOB[r.k].join(' ')))),
+        note('Velocidade de movimento quase não mudou o resultado em nenhuma função, nem no tanque. E o nível pesa muito: cerca de 6 níveis valem um degrau de raridade.')));
       return out;
     }
 
@@ -579,6 +707,6 @@
       return {};
     }
 
-    return { inicio, kits, farm, mercado, evolucao, ajustes };
+    return { inicio, kits, itens, herois, farm, mercado, evolucao, ajustes };
   };
 })();

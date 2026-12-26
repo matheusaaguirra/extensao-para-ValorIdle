@@ -8,14 +8,14 @@
   const VC = globalThis.VC, VCG = globalThis.VCG, UI = globalThis.VCDom;
   const { h, btn, note, panel } = UI;
   const POLL_MS = 10000, MARKET_MS = 2000, OUTLINE_MS = 60000, DEAL_ALERT_MS = 2 * 60000, DEAL_MIN_PCT = 5;
-  const TABS = [['inicio', 'Início'], ['kits', 'Kits'], ['farm', 'Farm'], ['mercado', 'Mercado'], ['evolucao', 'Evolução'], ['ajustes', 'Ajustes']];
+  const TABS = [['inicio', 'Início'], ['kits', 'Kits'], ['itens', 'Itens'], ['herois', 'Heróis'], ['farm', 'Farm'], ['mercado', 'Mercado'], ['evolucao', 'Evolução'], ['ajustes', 'Ajustes']];
 
   // estado comum às telas (views.js) e ao modo guiado (guide.js)
   const S = {
     snap: null, key: null, acc: null, raw: null, gearSig: '', settings: { alerts: {} }, looked: false,
     ui: {
       tab: 'inicio', left: 12, bottom: 72, range: '24h', metric: 'xp',
-      kitMode: 'power', useOthers: false, farmObj: 'gold', mkSort: 'ganho', mkHero: '', mkSlot: '', mkPay: false, barCorner: 'br',
+      kitMode: 'power', useOthers: false, farmObj: 'gold', invHero: '', invSlot: '', mkSort: 'ganho', mkHero: '', mkSlot: '', mkPay: false, barCorner: 'br',
     },
     market: { open: false, sig: null, count: 0, incomplete: [], deals: [] },
   };
@@ -217,9 +217,9 @@
   const kitCache = new Map();
   let kitBusy = null;
   // Devolve o resultado pronto ou null (e começa a calcular)
-  function kits(mode, useOthers) {
+  function kits(mode, useOthers, only) {
     if (!S.raw) return null;
-    const id = [S.key, S.gearSig, mode, !!useOthers].join('|');
+    const id = [S.key, S.gearSig, mode, !!useOthers, only].join('|');
     const hit = kitCache.get(id);
     if (hit) return hit;
     if (kitBusy) return null;
@@ -227,7 +227,7 @@
     const save = S.raw, sig = S.gearSig;
     // o "calculando…" aparece antes de a conta começar
     setTimeout(() => {
-      VCG.buildKitsAsync(save, { mode, useOthers }, () => dead || S.gearSig !== sig).then((result) => {
+      VCG.buildKitsAsync(save, { mode, useOthers, only }, () => dead || S.gearSig !== sig).then((result) => {
         kitBusy = null;
         if (result) {
           kitCache.set(id, result);

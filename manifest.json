@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Companheiro para Valor Idle",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "description": "Companheiro não oficial para Valor Idle: kits de itens e habilidades (troca automática opcional), farm, mercado em ouro e metas.",
   "permissions": ["storage", "notifications"],
   "background": { "service_worker": "background.js" },
