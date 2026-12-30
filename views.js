@@ -2,7 +2,7 @@
 // (contorno e rolagem) acontece em "Ir para o anúncio", depois do clique.
 (function () {
   'use strict';
-  const VC = globalThis.VC, D = globalThis.VC_DATA, VCG = globalThis.VCG;
+  const VC = globalThis.VC, D = globalThis.VC_DATA, VCG = globalThis.VCG, VCF = globalThis.VCF;
   const { h, s, fill, btn, note, panel, stat, row } = globalThis.VCDom;
 
   const MANUAL = [['torre', 'Torre do Infinito'], ['travessia', 'Travessia'], ['pvp', 'PvP'], ['guild', 'Guild'], ['passe', 'Missões do Passe'], ['mercado', 'Mercado']];
@@ -44,6 +44,10 @@
       if (snap.farm > 0) add('A equipe perdeu e está treinando na fase anterior. Fortaleça o time ou farme uma fase mais fácil.', 'Ver onde farmar', go('farm'));
       if (k && k.before > 0 && k.after >= k.before * 1.01) {
         add(`Seus itens livres dão +${pct((k.after / k.before - 1) * 100)} de poder.`, 'Ver kits', go('kits', { kitMode: 'power', useOthers: false }));
+      }
+      const food = foodPlan();
+      if (food && food.steps.length && !food.cost && !food.early && food.target.to > food.target.from) {
+        add(`Você já tem comida e Transferência de EXP: ${food.target.name} vai do nível ${food.target.from} ao ${food.target.to}.`, 'Ver comida', go('comida'));
       }
       const deals = S.market.open ? S.market.deals.filter((d) => d.affordable) : [];
       if (deals.length) add(`${deals.length === 1 ? '1 oferta no Mercado melhora' : `${deals.length} ofertas no Mercado melhoram`} o time e ${deals.length === 1 ? 'cabe' : 'cabem'} no seu ouro.`, 'Ver ofertas', go('mercado'));
@@ -341,6 +345,192 @@
       out.push(panel('O que cada função precisa', D.roles.map((r) => h('div', { class: 'change' }, h('p', {}, h('b', { text: r.name })), note(ROLE_JOB[r.k].join(' ')))),
         note('Velocidade de movimento quase não mudou o resultado em nenhuma função, nem no tanque. E o nível pesa muito: cerca de 6 níveis valem um degrau de raridade.')));
       return out;
+    }
+
+    // ---------- Comida ----------
+    // Só mostra a conta e onde tocar. Quem transfere é sempre o jogador: o herói doador some e não dá para desfazer.
+    let adviceMemo = null;
+    function foodPlan() {
+      const id = S.key + S.gearSig;
+      if (!adviceMemo || adviceMemo.id !== id) adviceMemo = { id, v: VCG.teamAdvice(S.raw) };
+      const back = VCF.activeBack(S.raw, S.acc.food); // com o time de comida montado, quem recebe continua sendo o mesmo
+      return VCF.plan(S.raw, back ? Object.assign({}, S.acc.food, { target: back.target }) : S.acc.food, adviceMemo.v, Date.now());
+    }
+    const setFood = (fn) => S.mutate((a) => { a.food = Object.assign({}, a.food); fn(a.food); }).catch(S.guard);
+    const pctInt = (v) => Math.round(v * 100) + '%';
+    const lvUp = (f) => (f.to > f.from ? `nível ${f.from} → ${f.to}` : `continua no nível ${f.from}`);
+    const powUp = (f) => (f.before > 0 && f.to > f.from ? `+${pct((f.after / f.before - 1) * 100)} de poder` : '');
+    const days = (n) => (n === 0 ? 'Agora' : n === 1 ? 'Em 1 dia' : `Em ${n} dias`);
+
+    function foodNow(p, rt) {
+      const t = p.target;
+      if (!p.steps.length || t.to === t.from) {
+        const why = !p.ready ? 'Nenhum herói livre para doar. Veja abaixo como treinar um.'
+          : `Ainda não compensa: o que dá para passar agora não sobe nem 1 nível em ${t.name}. Junte mais XP no doador, ou falta ouro ou limite de hoje para uma transferência maior.`;
+        return panel('O que dar agora', h('p', { text: why }));
+      }
+      const hours = rt.ready && rt.xpPerHour > 0 ? (p.amount / rt.xpPerHour) * VC.HOUR : null;
+      return h('section', { class: 'advice' }, h('h3', { text: `Dar para ${t.name}` }),
+        h('p', { class: 'big' }, h('b', { class: 'good', text: lvUp(t) })),
+        h('p', { text: [`+${VC.fmtNum(p.amount)} de XP`, powUp(t), p.cost ? `custa ${goldText(p.cost)}` : 'com as transferências que você já tem'].filter(Boolean).join(' · ') }),
+        hours ? note(`É o mesmo que ${VC.fmtDur(hours)} de batalha no ritmo da última hora.`) : null,
+        p.early ? h('p', { class: 'warn', text: `Se puder, espere: ${p.trainee.name} é quem vale treinar. Hoje ele tem ${VC.fmtNum(p.future[0].xp)} de XP; com 3 dias de expedição teria ${VC.fmtNum(p.future[2].xp)}, e a mesma transferência passaria ${(p.future[2].xp / p.future[0].xp).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} vezes mais.` }) : null,
+        p.steps.map((x, i) => h('div', { class: 'change' },
+          h('p', { class: 'new', text: `${i + 1}. ${x.donor.name} (${x.donor.rarity} nv ${x.donor.lv}) com a de ${pctInt(x.pct)}` }),
+          note(`Passa ${VC.fmtNum(x.amount)} de ${VC.fmtNum(x.donor.xp)} de XP · ${lvUp(x)}${x.cost ? ` · comprar por ${goldText(x.cost)}` : ' · você já tem esta transferência'}`))),
+        note(`No jogo: ${p.cost ? 'compre na Loja, em Transferências de EXP. Depois ' : ''}abra a aba Heróis, toque em ${t.name}, em Receber EXP, escolha a porcentagem e o doador.`),
+        h('p', { class: 'warn', text: 'O doador some para sempre e não dá para desfazer. Os itens dele voltam para o inventário.' }));
+    }
+    function foodTarget(p) {
+      const tag = (o) => [o.id === p.byPower ? 'mais poder' : '', o.id === p.byStage ? 'mais níveis' : ''].filter(Boolean).join(' e ');
+      return h('div', {}, h('h3', { text: 'Quem recebe' }),
+        note(p.real ? 'O mesmo que você tem para dar agora, em cada herói da equipe.' : `Exemplo com ${VC.fmtNum(p.sample)} de XP: uma expedição de 12 h passada a 30%.`),
+        h('div', { class: 'grid' }, p.options.map((o) => h('section', { class: 'stat', 'data-id': 'food-to-' + o.id },
+          h('span', { class: 'lbl', text: tag(o) || o.rarity }), h('h4', { text: `${o.name} (${o.rarity})` }),
+          h('b', { class: o.to > o.from ? 'good' : '', text: lvUp(o) }), note(`+${VC.fmtNum(o.gain)} de poder${powUp(o) ? ` (${powUp(o).replace(' de poder', '')})` : ''}`),
+          h('button', { class: 'btn', type: 'button', 'data-id': 'food-pick-' + o.id, 'aria-pressed': String(o.id === p.target.id), text: o.id === p.target.id ? 'Escolhido' : 'Escolher',
+            onclick: () => setFood((f) => { f.target = o.id; }) })))),
+        p.chosen !== null ? btn('Voltar para a escolha automática', () => setFood((f) => { delete f.target; }), { 'data-id': 'food-auto' }) : null,
+        note('Para o número de poder subir mais, concentre no herói marcado com "mais poder". Para passar de fase, um time parelho costuma render mais: use "mais níveis".'));
+    }
+    function foodTrain(p, rt) {
+      const t = p.trainee, xp12 = VCF.expedXp(0, 12);
+      const kids = [h('p', { text: 'Mande um herói do banco para a expedição Invasão da Selva por 12 h, sempre o mesmo. Ele ganha XP sem ocupar vaga na equipe.' })];
+      if (!t) kids.push(note('Você não tem um herói livre para treinar. Qualquer raridade serve: a XP que passa é a mesma, então use um Comum ou Incomum.'));
+      else if (t.need !== null) kids.push(h('p', { class: 'warn', text: `${t.name} (nv ${t.lv}) é o mais perto, com ${VC.fmtNum(t.power)} de poder. A expedição pede 3 mil: chega lá no nível ${t.need} com os itens de agora, ou antes se você equipar itens parados.` }));
+      else {
+        kids.push(h('p', { class: 'big' }, h('b', { class: 'good', text: `${t.name} (${t.rarity} nv ${t.lv})` })),
+          row('Nível de expedição', VCF.EXPED.tiers[t.tier].name), row('XP a cada 12 h', '+' + VC.fmtNum(VCF.expedXp(t.tier, 12)), 'good'));
+      }
+      if (rt.ready && rt.xpPerHour > 0) kids.push(row('Sua equipe em 12 h de batalha', '+' + VC.fmtNum(rt.xpPerHour * 12) + ' por herói'));
+      if (t && t.need === null) {
+        kids.push(h('div', { class: 'scroll' }, h('table', {},
+          h('thead', {}, h('tr', {}, h('th', { text: `Dar para ${p.target.name}` }), h('th', { class: 'n', text: 'XP do doador' }), ['30%', '50%', '80%'].map((x) => h('th', { class: 'n', text: 'com ' + x })))),
+          h('tbody', {}, p.future.map((f) => h('tr', {}, h('td', { text: days(f.days) }), h('td', { class: 'n', text: VC.fmtNum(f.xp) }), f.by.map((b) => h('td', { class: 'n', text: `nv ${b.to}` }))))))),
+        note('Conta com 2 expedições de 12 h por dia. Cada transferência gasta um doador inteiro, então a mesma transferência vale mais num herói que juntou mais XP.'));
+      }
+      kids.push(note(`Precisa estar numa guild. O jogo deixa 2 expedições ao mesmo tempo, uma de cada tipo: a segunda pode ser a Travessia do Abismo, que dá metade da XP. A Selva no Normal dá ${VC.fmtNum(xp12)} em 12 h.`),
+        note('Outro jeito: um herói na equipe ganha a mesma XP que os outros. Até 30 fases abaixo da sua máxima não há desconto de XP, então dá para levar um doador numa fase mais fácil. Só compensa no lugar de alguém que você não pretende usar.'));
+      return panel('Treinar comida', kids);
+    }
+    // Time de comida: quem entra, em que fase e quanto tempo leva cada nível
+    let squadMemo = null;
+    function foodSquad() {
+      const id = JSON.stringify([S.key, S.gearSig, S.raw.savedAt, S.snap.max, S.raw.party, S.acc.food]);
+      if (!squadMemo || squadMemo.id !== id || Date.now() - squadMemo.t > 30000) {
+        foodPlan(); // deixa adviceMemo em dia
+        // sem o boost de XP, que dura pouco: a conta é para dias
+        const ctx = { max: S.snap.max, xp: VCG.boostMult({}, S.snap.vipEnd, Date.now()).xp, stages: S.acc.stages || {}, power: teamPowerNow() };
+        squadMemo = { id, t: Date.now(), v: VCF.squad(S.raw, S.acc.food, adviceMemo.v, Date.now(), ctx) };
+      }
+      return squadMemo.v;
+    }
+    const nameOf = (id) => { const x = (S.raw.heroes || []).find((y) => y && y.id === id); return x ? VC.heroName(x) : ''; };
+    const partyIds = () => [0, 1, 2, 3, 4].map((i) => (S.raw.party || [])[i] || null);
+    async function squadStart(q) {
+      const c = q.chosen, back = { party: partyIds(), s: S.snap.cur, auto: S.snap.auto !== false, target: q.target.id, normal: q.normal };
+      if (!q.active) await S.mutate((a) => { a.food = Object.assign({}, a.food, { back }); });
+      await S.move.run({ swaps: c.swaps, party: partyIds(), stage: c.s, auto: false, done: `Pronto: time de comida em ${stageShort(c.s)}, repetindo a fase.` });
+      movedAt = Date.now();
+    }
+    async function squadBack() {
+      const b = S.acc.food.back, now = partyIds(), left = b.party.filter((id) => id && !nameOf(id)).length;
+      const swaps = globalThis.VCMove.swapsBack(now, b.party, (id) => !!nameOf(id)).map((x) => Object.assign(x, { inName: nameOf(x.in), outName: x.out === null ? null : nameOf(x.out), gear: false }));
+      const ok = await S.move.run({ swaps, party: now, stage: Math.min(b.s === null ? S.snap.max : b.s, S.snap.max), auto: b.auto, done: 'Pronto: seu time de antes voltou.' + (left ? ' Um herói dele não existe mais.' : '') });
+      movedAt = Date.now();
+      if (ok) await S.mutate((a) => { a.food = Object.assign({}, a.food); delete a.food.back; });
+    }
+    let movedAt = 0; // fim da última troca: até o jogo gravar de novo, o save ainda mostra o time velho
+    const lagging = () => S.snap.savedAt < movedAt;
+    const JOB = { target: 'recebe a XP', carry: 'carrega', food: 'vira comida' };
+    function foodTeam(q) {
+      if (lagging()) return panel('Time de comida', h('p', { role: 'status', text: 'Acabei de mexer na equipe. O jogo grava a cada 30 s; atualizo aqui assim que ele gravar.' }));
+      const back = VCF.activeBack(S.raw, S.acc.food);
+      const undo = back ? btn('Voltar ao time de antes', () => squadBack().catch(S.guard), { 'data-id': 'squad-back' }) : null;
+      if (!q || !q.chosen) {
+        return panel('Time de comida', note(q && q.foods ? 'Com os doadores que você tem, nenhum time vence fases com segurança. Suba um deles um pouco ou use a expedição abaixo.'
+          : 'Você não tem um herói livre para virar comida. Vale qualquer Comum ou Incomum de um personagem diferente do que vai receber. Se tiver um guardado, desmarque Guardar em Seus doadores.'), undo);
+      }
+      const c = q.chosen, pick = q.food.find((f) => String(f.id) === String(S.ui.foodHero)) || q.food[0];
+      const there = !!back && S.snap.cur === c.s && S.snap.auto === false, 
+        dur = (ms) => { const m = Math.max(1, Math.round(ms / VC.MIN)), hr = Math.floor(m / 60); return hr >= 48 ? `${Math.floor(hr / 24)} d ${hr % 24} h` : hr ? `${hr} h ${m % 60} min` : `${m} min`; };
+      return h('section', { class: 'advice', 'data-id': 'squad' }, h('h3', { text: 'Time de comida' }),
+        note(`Treina ${c.n === 1 ? 'um herói' : c.n + ' heróis'} para depois virar XP de ${q.target.name}. Todos na equipe ganham a XP inteira de cada monstro.`),
+        back ? h('p', { class: 'good', text: there ? 'Montado e na melhor fase. Deixe o jogo aberto.' : `Montado, mas você está em ${stageShort(S.snap.cur)}.` }) : select('Quantos vão virar comida', [['0', `Escolher sozinho (${q.auto})`]].concat(q.options.map((o) => [String(o.n), String(o.n)])), String(S.acc.food.count || 0),
+          (v) => setFood((f) => { f.count = Number(v); })),
+        h('div', { class: 'scroll' }, h('table', {},
+          h('thead', {}, h('tr', {}, ['Herói', 'Papel', 'Poder'].map((x, i) => h('th', { class: i === 2 ? 'n' : null, text: x })))),
+          h('tbody', {}, c.team.map((x) => { const s = c.swaps.find((y) => y.in === x.id);
+            return h('tr', {}, h('td', { text: `${x.name} (${x.rarity} nv ${x.lv})` }), h('td', { class: x.job === 'food' ? 'good' : '', text: JOB[x.job] + (s ? (s.outName ? `, no lugar de ${s.outName}${s.gear ? ' e usando os mesmos itens' : ''}` : ', entra na vaga livre') : '') }), h('td', { class: 'n', text: VC.fmtNum(x.power) })); })))),
+        h('p', { class: 'big' }, 'Melhor fase: ', h('b', { class: 'good', text: stageShort(c.s) }), bossTag(c.s)),
+        row(q.measured ? 'XP por hora (ajustada pela sua medição)' : 'XP por hora (estimativa)', `${VC.fmtNum(c.perHour)} por herói`, 'good'),
+        row('Chance de vencer cada luta', pctInt(Math.min(0.99, c.win))),
+        q.normal ? row(back ? 'Seu time de antes, na melhor fase dele' : 'Seu time de hoje, na melhor fase dele', `${VC.fmtNum(q.normal.perHour)} por hora em ${stageShort(q.normal.s)}`) : null,
+        h('div', { class: 'acts' },
+          there ? null : btn(c.swaps.length ? 'Montar o time e ir para a fase' : 'Ir para a melhor fase', () => squadStart(q).catch(S.guard), { class: 'btn primary big-btn', 'data-id': 'squad-go' }), undo),
+        back ? note('Na hora de usar a comida: volte ao time de antes e siga "O que dar agora". Herói que está na equipe não pode doar.') : null,
+        note('Eu toco nos botões do jogo por você: troco os heróis, passo os itens, desligo "Avançar sozinho" e escolho a fase. Só depois do seu clique, e tocar no jogo para na hora. É opcional: os termos do jogo proíbem robôs. Se preferir, faça à mão seguindo a tabela.'),
+        h('h4', { text: 'Quanto tempo leva cada nível' }),
+        h('div', { class: 'scroll' }, h('table', {},
+          h('thead', {}, h('tr', {}, h('th', { text: 'Comida' }), ['Nível hoje', 'Próximo em', '1 dia', '3 dias', '7 dias'].map((x) => h('th', { class: 'n', text: x })))),
+          h('tbody', {}, q.food.map((f) => h('tr', {}, h('td', { text: `${f.name} (${f.rarity})` }), h('td', { class: 'n', text: String(f.lv) }), h('td', { class: 'n', text: f.next[0] ? dur(f.next[0].ms) : '—' }), f.days.map((d) => h('td', { class: 'n', text: String(d) }))))))),
+        q.food.length > 1 ? select('Ver nível por nível', q.food.map((f) => [String(f.id), `${f.name} nv ${f.lv}`]), String(pick.id), (v) => S.setUi('foodHero', v)) : null,
+        h('div', { class: 'scroll' }, h('table', { 'data-id': 'squad-levels' },
+          h('thead', {}, h('tr', {}, h('th', { text: pick.name }), ['XP do nível', 'Tempo do nível', 'Somando'].map((x) => h('th', { class: 'n', text: x })))),
+          h('tbody', {}, pick.next.map((x) => h('tr', {}, h('td', { text: `nível ${x.lv}` }), h('td', { class: 'n', text: VC.fmtNum(x.need) }), h('td', { class: 'n', text: dur(x.ms) }), h('td', { class: 'n', text: dur(x.total) })))))),
+        h('h4', { text: `Vale a pena para ${q.target.name}?` }),
+        h('div', { class: 'scroll' }, h('table', {},
+          h('thead', {}, h('tr', {}, h('th', { text: 'Depois de' }), h('th', { class: 'n', text: 'Com o time de comida' }), h('th', { class: 'n', text: back ? 'Com o time de antes' : 'Com o time de hoje' }))),
+          h('tbody', {}, q.reach.map((r) => h('tr', {}, h('td', { text: r.days === 1 ? '1 dia' : r.days + ' dias' }), h('td', { class: 'n' + (r.with > r.without ? ' good' : ''), text: 'nv ' + r.with }), h('td', { class: 'n', text: 'nv ' + r.without })))))),
+        note(`Conta dando ${c.n === 1 ? 'o doador' : 'os doadores'} no fim com a transferência de 30%, uma para cada um, e o jogo aberto o dia todo. Quem sai da equipe não ganha XP nesse tempo.`),
+        note(`${q.measured ? '' : 'Para acertar melhor, meça uma fase de XP na aba Farm com o seu time de hoje. '}O tempo é uma estimativa e pode errar uns 20%. Com o jogo fechado, a batalha rende 50% por até 8 h por dia (VIP: 80% por até 12 h).`));
+    }
+
+    function foodMarket(p, msg) {
+      if (!S.market.open) return panel('Comida no Mercado', note('Abra o Mercado no jogo e filtre por Heróis e moeda Ouro. Aqui aparece quais dão mais XP pelo ouro.'));
+      const list = VCF.marketFood(S.market.heroes, S.raw, Date.now(), p.min).slice(0, 12);
+      return panel('Comida no Mercado', list.length ? [
+        note('Em ordem de XP recebida por ouro, já somando a transferência. A XP é a mínima do nível anunciado.'),
+        h('div', { class: 'grid wide' }, list.map((x) => h('section', { class: 'stat', 'data-id': 'food-mk-' + x.id }, h('h4', { text: `${x.name} (${x.rarity} nv ${x.lv})` }),
+          h('p', { class: 'good', text: `+${VC.fmtNum(x.use.amount)} de XP para ${p.target.name} com a de ${pctInt(x.use.pct)}` }),
+          row('Preço pedido', goldText(x.price)), row('Com a transferência', goldText(x.use.total), x.affordable ? '' : 'warn'),
+          row('XP por mil de ouro', VC.fmtNum(x.use.perGold * 1000)),
+          h('p', {}, btn('Ir para o anúncio', () => showDeal(x, msg), { class: 'btn primary', 'data-id': 'fm' + x.id })))))]
+        : note('Nenhum herói à venda por ouro nesta lista que sirva. No jogo, filtre por Heróis e Ouro; "Ver mais anúncios" carrega mais.'));
+    }
+    function foodDonors(p) {
+      const list = p.donors.filter((d) => d.id !== p.target.id), shown = list.slice(0, 30);
+      const state = (d) => (d.why ? d.why : d.teams.length ? 'em uso: ' + d.teams.join(', ') : d.kept ? (d.reason ? 'guardado: ' + d.reason : 'guardado por você') : 'pode doar');
+      return panel('Seus doadores', shown.length ? [
+        note('Marque Guardar em quem nunca deve virar comida.'),
+        h('div', { class: 'scroll' }, h('table', {},
+          h('thead', {}, h('tr', {}, ['Herói', 'XP total', 'Situação', 'Guardar'].map((x, i) => h('th', { class: i === 1 ? 'n' : null, text: x })))),
+          h('tbody', {}, shown.map((d) => h('tr', {}, h('td', { text: `${d.name} (${d.rarity} nv ${d.lv})` }), h('td', { class: 'n', text: VC.fmtNum(d.xp) }),
+            h('td', { class: d.ready ? 'good' : '', text: state(d) }),
+            h('td', {}, h('input', { type: 'checkbox', checked: d.kept, 'data-id': 'food-keep-' + d.id, 'aria-label': `Guardar ${d.name} nível ${d.lv}`,
+              onchange: (e) => { const on = e.target.checked; setFood((f) => { f.keep = Object.assign({}, f.keep, { [d.id]: on }); }); } }))))))),
+        list.length > shown.length ? note(`Mostrando os ${shown.length} com mais XP, de ${list.length}.`) : null,
+      ] : note('Nenhum herói com XP fora o escolhido.'));
+    }
+    const foodRules = () => panel('Não perca comida',
+      ['Combinar heróis apaga a XP deles. Combine só os que estão no nível 1.', 'Vender para o jogo também apaga. Confira a venda automática de heróis.',
+        'Não passe de comida para comida: cada passagem perde XP. Dê direto para o herói final.',
+        'Com diamante, a de 50% é a que mais rende por diamante (35 na versão de dezembro de 2026).',
+        'Não crie uma segunda conta para isso: os termos do jogo proíbem usar várias contas para ganhar vantagem.'].map((x) => h('p', { text: '• ' + x })));
+
+    function comida(el) {
+      const msg = h('p', { class: 'banner', role: 'status', hidden: '' }), box = h('div', { class: 'stack' }), list = h('div', { class: 'stack' });
+      el.append(box, msg, list);
+      return {
+        update() {
+          const p = foodPlan(), rt = hourRates(), q = p ? foodSquad() : null;
+          if (!p) { fill(box, 'none', () => []); fill(list, 'none', () => panel('Comida', note('Sem heróis na equipe.'))); return; }
+          fill(box, String(p.min), () => h('div', { class: 'line' }, select('Usar transferências', [['0.1', 'De 10% ou mais'], ['0.2', 'De 20% ou mais'], ['0.3', 'De 30% ou mais'], ['0.5', 'De 50% ou mais']], String(p.min),
+            (v) => setFood((f) => { f.min = Number(v); }))));
+          fill(list, JSON.stringify([p, q, S.ui.foodHero, S.acc.food, S.snap.cur, S.snap.auto, lagging(), rt.ready, rt.ready ? Math.round(rt.xpPerHour) : 0, S.market.open, S.market.heroes, S.snap.gold]), () => [foodNow(p, rt), foodTeam(q), foodTarget(p), foodTrain(p, rt), foodMarket(p, msg), foodDonors(p),
+            panel('Transferências', p.tokens.map((t) => row(pctInt(t.pct), `você tem ${t.have}${t.day ? ` · ${goldText(t.gold)} · hoje ainda pode comprar ${t.left}` : ' · só com diamante ou prêmio'}`))), foodRules()]);
+        },
+      };
     }
 
     // ---------- Farm ----------
@@ -707,6 +897,6 @@
       return {};
     }
 
-    return { inicio, kits, itens, herois, farm, mercado, evolucao, ajustes };
+    return { inicio, kits, itens, herois, comida, farm, mercado, evolucao, ajustes };
   };
 })();

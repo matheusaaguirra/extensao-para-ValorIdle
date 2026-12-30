@@ -1092,7 +1092,7 @@
   const VCG = {
     STATS, SLOTS, SLOT_NAME, XP_IDOL_CAP, SHOWN,
     normItem, itemName, itemLabel, setScaleOf, setsOf, setBonusOf, activeSets, gearSum, gearCore, powComp, powerOf, heroEval, heroPower,
-    model, teamPower, partyBonus, buildKits, buildKitsAsync, gearSignature,
+    model, powerNow, teamPower, partyBonus, buildKits, buildKitsAsync, gearSignature,
     parseAmount, parseLine, parseListing, observePrices, priceVerdict, marketDeals, sortDeals,
     lap, frontMul, boostMult, measureStage, rankStages, testCandidates, worthyBoss, weakestSlot, teamTips,
     teamAdvice, strongestHero, inventoryAdvice, itemResult, abilityPlan, makePlan, planProblem, stepSatisfied, stepProblem, nextPending, syncPlan, planForward, planEquipped, planMissing, planRedo, planBack,

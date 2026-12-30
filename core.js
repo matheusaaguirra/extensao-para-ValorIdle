@@ -113,13 +113,16 @@
     const dt = n0(cur.savedAt) - n0(prev.savedAt);
     if (!prev.savedAt || dt <= 0 || dt > GAP_MS) return zero;
     const before = new Map(arr(prev.heroes).map((h) => [h.id, h.txp]));
-    const party = new Set(arr(cur.party));
-    let xpGain = 0;
+    const party = new Set(arr(cur.party)), after = new Set(arr(cur.heroes).map((h) => h.id));
+    const gains = [];
     for (const h of arr(cur.heroes)) {
       if (!party.has(h.id)) continue;
       const a = num(before.get(h.id)), b = num(h.txp);
-      if (a !== null && b !== null) xpGain = Math.max(xpGain, b - a);
+      if (a !== null && b !== null) gains.push(Math.max(0, b - a));
     }
+    // Sumiu um herói: pode ter virado comida, e quem recebeu a XP não conta como farm. Na batalha todos ganham igual, então vale o menor.
+    const eaten = [...before.keys()].some((id) => !after.has(id));
+    const xpGain = !gains.length ? 0 : !eaten ? Math.max(...gains) : gains.length > 1 ? Math.min(...gains) : 0;
     const both = num(prev.gold) !== null && num(cur.gold) !== null;
     const net = both ? cur.gold - prev.gold : 0;
     return { xpGain, goldGain: Math.max(0, net), net, dur: dt };
@@ -377,7 +380,7 @@
   const VC = {
     MIN, HOUR, DAY, GAP_MS, STALE_MS, SAMPLE_MS, MAX_LEVEL, SAVE_KEY, CHEST_KEYS, ALERT_TYPES,
     pickSave, parsePower, stageInfo, stageLabel, dayKeyBR, heroName, snapshot, diffSample, rates, series,
-    xpToLevel, goalStatus, chestTimers, dungeonsLeft, bossTooEasy, evaluateAlerts, compactHistory,
+    needXp, xpToLevel, goalStatus, chestTimers, dungeonsLeft, bossTooEasy, evaluateAlerts, compactHistory,
     fmtNum, fmtDur, fmtTime, toCSV,
   };
   globalThis.VC = VC;
