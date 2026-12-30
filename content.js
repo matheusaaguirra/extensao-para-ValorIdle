@@ -5,10 +5,10 @@
 (function () {
   'use strict';
   if (window.top !== window) return;
-  const VC = globalThis.VC, VCG = globalThis.VCG, UI = globalThis.VCDom;
+  const VC = globalThis.VC, VCG = globalThis.VCG, VCF = globalThis.VCF, UI = globalThis.VCDom;
   const { h, btn, note, panel } = UI;
   const POLL_MS = 10000, MARKET_MS = 2000, OUTLINE_MS = 60000, DEAL_ALERT_MS = 2 * 60000, DEAL_MIN_PCT = 5;
-  const TABS = [['inicio', 'Início'], ['kits', 'Kits'], ['itens', 'Itens'], ['herois', 'Heróis'], ['farm', 'Farm'], ['mercado', 'Mercado'], ['evolucao', 'Evolução'], ['ajustes', 'Ajustes']];
+  const TABS = [['inicio', 'Início'], ['kits', 'Kits'], ['itens', 'Itens'], ['herois', 'Heróis'], ['comida', 'Comida'], ['farm', 'Farm'], ['mercado', 'Mercado'], ['evolucao', 'Evolução'], ['ajustes', 'Ajustes']];
 
   // estado comum às telas (views.js) e ao modo guiado (guide.js)
   const S = {
@@ -17,7 +17,7 @@
       tab: 'inicio', left: 12, bottom: 72, range: '24h', metric: 'xp',
       kitMode: 'power', useOthers: false, farmObj: 'gold', invHero: '', invSlot: '', mkSort: 'ganho', mkHero: '', mkSlot: '', mkPay: false, barCorner: 'br',
     },
-    market: { open: false, sig: null, count: 0, incomplete: [], deals: [] },
+    market: { open: false, sig: null, count: 0, incomplete: [], deals: [], heroes: [] },
   };
   let marketTimer = null, marketBusy = false, lastDealAlert = 0;
   const seenDeals = new Set();
@@ -41,7 +41,7 @@
   const setStore = (obj) => chrome.storage.local.set(obj);
   // Trava para duas abas do jogo não contarem em dobro
   const locked = (fn) => (navigator.locks ? navigator.locks.request('vc-valor-idle', fn) : fn());
-  const emptyAcc = () => ({ pending: null, prev: null, alertState: null, stages: {}, goals: [], manual: { day: '', checks: {} } });
+  const emptyAcc = () => ({ pending: null, prev: null, alertState: null, stages: {}, goals: [], manual: { day: '', checks: {} }, food: {} });
   const emptyHist = () => ({ samples: [], hourly: [] });
   // O histórico fica numa chave à parte, regravada só a cada 5 min: o resto muda a cada save do jogo (30 s).
   async function loadAcc(k) {
@@ -177,7 +177,7 @@
     if (!alive()) return stop();
     const grid = document.querySelector('.mk-grid');
     if (!grid) {
-      if (S.market.open) { S.market = { open: false, sig: null, count: 0, incomplete: [], deals: [] }; render(); }
+      if (S.market.open) { S.market = { open: false, sig: null, count: 0, incomplete: [], deals: [], heroes: [] }; render(); }
       return;
     }
     if (!S.raw) return;
@@ -187,7 +187,7 @@
     if (sig === S.market.sig) return;
     marketBusy = true;
     try {
-      const all = cards.map((c) => VCG.parseListing(parseCard(c))).filter(Boolean);
+      const read = cards.map(parseCard), all = read.map(VCG.parseListing).filter(Boolean), heroes = read.map(VCF.parseHero).filter(Boolean);
       const now = Date.now();
       let prices = {}, known = {};
       await locked(async () => {
@@ -196,7 +196,7 @@
         await setStore({ vc_prices: prices });
       });
       const deals = VCG.marketDeals(S.raw, all, prices, now);
-      S.market = { open: true, sig, count: all.length, incomplete: all.filter((l) => l.incomplete), deals };
+      S.market = { open: true, sig, count: all.length, incomplete: all.filter((l) => l.incomplete), deals, heroes };
       // aviso de item melhor: só o que é novo, cabe no bolso e vale a pena
       const fresh = deals.filter((d) => !seenDeals.has(d.id) && !known[d.id] && d.affordable && d.pct >= DEAL_MIN_PCT);
       for (const d of deals) seenDeals.add(d.id);
@@ -465,6 +465,7 @@
     });
     views = globalThis.VCViews(S);
     guide = S.guide = globalThis.VCGuide(S);
+    S.move = globalThis.VCMove(S);
     document.documentElement.append(host);
     place();
     window.addEventListener('keydown', onHotkey);

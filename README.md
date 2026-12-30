@@ -1,8 +1,8 @@
 # Companheiro para Valor Idle
 
-Extensão **não oficial** para o Chrome que acompanha o seu jogo em [valoridle.com.br](https://valoridle.com.br/). Ela lê o seu inventário e mostra os melhores kits para os seus heróis, onde farmar, quais ofertas do mercado em ouro valem a pena e quanto falta para as suas metas.
+Extensão **não oficial** para o Chrome que acompanha o seu jogo em [valoridle.com.br](https://valoridle.com.br/). Ela lê o seu inventário e mostra os melhores kits para os seus heróis, onde farmar, quais ofertas do mercado em ouro valem a pena, como usar comida para upar o principal e quanto falta para as suas metas.
 
-Ela não luta, não compra e não vende por você. A única coisa que pode fazer sozinha é **trocar os itens e as habilidades dos heróis**, e só quando você manda.
+Ela não luta, não compra e não vende por você. O que ela pode fazer sozinha, e só quando você manda, é **trocar os itens e as habilidades dos heróis** e **montar o time de comida e ir para a fase dele**.
 
 ## Instalar
 
@@ -31,6 +31,7 @@ Para fechar, use o **×**, a tecla **Esc** ou clique no fundo escuro.
 | Deixar meus heróis mais fortes | **Kits** |
 | Saber se um item do inventário vale a pena | **Itens** |
 | Saber quais 5 heróis usar, e por quê | **Heróis** |
+| Upar o principal com comida (Transferência de EXP) | **Comida** |
 | Ganhar mais ouro, XP, baús ou peças | **Farm** |
 | Comprar um item bom com ouro | **Mercado** |
 | Ver quanto falta para uma meta | **Evolução** |
@@ -71,6 +72,36 @@ Mostra o melhor time para avançar com os heróis que você tem:
 - **Quem fica de fora:** se vale treinar, e até qual nível, ou se é melhor deixar na reserva.
 
 Todos são comparados com o mesmo equipamento. A nota vem de 3.551 times simulados com o código do jogo; é uma estimativa. A troca de heróis é você quem faz.
+
+### Comida: upar o principal com XP de outros heróis
+No jogo, a **Transferência de EXP** passa uma parte da XP de um herói para outro. O herói que doa some para sempre.
+
+1. **Dar para…** mostra quem doar, com qual transferência, quanto custa em ouro e quantos níveis sobe.
+2. **Time de comida:** monta uma equipe com os heróis que vão virar comida, mostra a fase que dá mais XP e quanto tempo leva cada nível (veja abaixo).
+3. **Quem recebe:** já vem marcado o herói que mais aumenta o poder. Você pode escolher outro.
+4. **Treinar comida:** qual herói do banco mandar para a expedição **Invasão da Selva** e quanto ele valerá em 1, 3 e 7 dias.
+5. **Comida no Mercado:** com o Mercado do jogo aberto em **Heróis** e **Ouro**, mostra quais dão mais XP pelo ouro.
+6. **Seus doadores:** marque **Guardar** em quem nunca deve virar comida. Míticos ou melhores e os heróis do melhor time já vêm guardados.
+
+Três regras que mudam o resultado:
+
+- Cada transferência gasta um doador inteiro. Junte muita XP em **um** herói, em vez de pouca em vários.
+- A raridade do doador não importa. Treine um Comum ou Incomum.
+- Combinar ou vender um herói apaga a XP dele.
+
+Quem transfere é sempre você.
+
+#### Time de comida
+Na campanha, todos os 5 da equipe ganham a XP inteira. Então dá para treinar comida junto com o seu principal.
+
+1. Confira a tabela: quem recebe, quem carrega e quem vira comida (de 1 a 4, ou deixe em **Escolher sozinho**).
+2. Clique em **Montar o time e ir para a fase**. Ela troca os heróis, passa os itens de quem sai para quem entra, desliga "Avançar sozinho" e escolhe a fase. Tocar no jogo para na hora.
+3. Deixe o jogo aberto. A janela mostra o tempo de cada nível e onde a comida chega em 1, 3 e 7 dias.
+4. Para usar a comida, clique em **Voltar ao time de antes** e siga **Dar para…**.
+
+A extensão nunca põe alguém da sua equipe principal como comida, a não ser que você desmarque **Guardar** nesse herói. O tempo é uma estimativa e pode errar uns 20%. Medir uma fase de XP na aba **Farm** deixa a conta mais certa.
+
+> **Segunda conta:** os termos do jogo proíbem usar várias contas para ganhar vantagem. Esta aba usa só os heróis da sua conta.
 
 ### Farm: onde farmar
 Escolha o objetivo:

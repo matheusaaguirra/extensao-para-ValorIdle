@@ -118,6 +118,9 @@ svg text{fill:#bcc1dc;font-size:12px}
 .guide,.toast{position:fixed;z-index:2147483002;width:370px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;background:#10152c;color:#eef0f8;border:4px double #e0b255;box-shadow:0 10px 36px #000c;font-size:14px;line-height:1.45;padding:10px 14px 12px}
 .guide .grip{display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:move;touch-action:none;color:#ffd873;font-weight:700;margin-bottom:4px}
 .guide .what{font-size:16px;font-weight:700}
+.advice h4{margin-top:18px}
+.advice .big{margin-top:10px}
+.advice .acts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .guide .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .guide .acts .btn{padding:6px 10px;font-size:13.5px}
 .guide .hint{margin-top:6px;color:#ff9beb;font-weight:600}
